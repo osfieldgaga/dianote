@@ -1,0 +1,50 @@
+{
+  "name": "dianote",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npm run db:migrate && vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:migrate": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local --persist-to \"${DIANOTE_STATE:-local-data}\""
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-code": "^3.35.3",
+    "@tiptap/extension-hard-break": "^3.35.3",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extension-list": "^3.35.3",
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@xyflow/react": "^13.1.0",
+    "fflate": "^0.8.4",
+    "hono": "^5.0.6",
+    "jose": "^6.3.1",
+    "markdown-it": "^15.2.2",
+    "prosemirror-markdown": "^1.14.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@playwright/test": "^1.66.1",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
+    "happy-dom": "^21.0.4",
+    "miniflare": "^5.20261217.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

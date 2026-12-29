@@ -1,0 +1,11 @@
+node_modules/
+.cloudflare/
+.wrangler/
+# Your own notes, when running locally.
+local-data/
+local-data-backup/
+.dev.vars*
+.env*
+test-results/
+playwright-report/
+*.log
