@@ -6,6 +6,7 @@ import { ItemIcon, StatusIcon, TypeIcon, Icon } from '../icons'
 import { isHidden, pathOf, projects, search, setStatus, STATUS_LABEL, titleOf, TYPE_LABEL } from '../items'
 import { go, parseRoute } from '../router'
 import { change, create, getGraph, getItem, useStore } from '../store'
+import { Shortcuts } from './Shortcuts'
 import { closePalette, type PaletteMode, useUi } from '../ui'
 
 interface Option {
@@ -22,7 +23,9 @@ export function Palette() {
   return <Dialog key={`${palette.mode}${palette.itemId}`} {...palette} />
 }
 
-const PLACEHOLDER: Record<Exclude<PaletteMode, 'create'>, string> = {
+type PickerMode = Exclude<PaletteMode, 'create' | 'shortcuts'>
+
+const PLACEHOLDER: Record<PickerMode, string> = {
   commands: 'Search, or run a command',
   status: 'Change status',
   due: 'Due date: try “friday” or “jan 15”',
@@ -46,19 +49,19 @@ function Dialog({ mode, itemId }: { mode: PaletteMode; itemId?: string }) {
   return (
     <div className="backdrop" onMouseDown={(event) => event.target === event.currentTarget && closePalette()}>
       <div
-        ref={box} className="palette" role="dialog" aria-modal="true" aria-label={mode === 'create' ? 'New item' : PLACEHOLDER[mode]}
+        ref={box} className="palette" role="dialog" aria-modal="true" aria-label={mode === 'create' ? 'New item' : mode === 'shortcuts' ? 'Keyboard shortcuts' : PLACEHOLDER[mode]}
         onKeyDown={(event) => {
           if (event.key === 'Escape') closePalette()
           event.stopPropagation()
         }}
       >
-        {mode === 'create' ? <Create /> : <Picker mode={mode} itemId={itemId} />}
+        {mode === 'create' ? <Create /> : mode === 'shortcuts' ? <Shortcuts /> : <Picker mode={mode} itemId={itemId} />}
       </div>
     </div>
   )
 }
 
-function Picker({ mode, itemId }: { mode: Exclude<PaletteMode, 'create'>; itemId?: string }) {
+function Picker({ mode, itemId }: { mode: PickerMode; itemId?: string }) {
   const items = useStore((state) => state.items)
   const item = itemId ? items.get(itemId) : undefined
   const [query, setQuery] = useState('')

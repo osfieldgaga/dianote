@@ -3,7 +3,7 @@ import { download, exportEverything } from './export'
 import { isClosed, pathOf, titleOf } from './items'
 import { go, parseRoute } from './router'
 import { api, change, flush, getGraph, getItem, getState, toast, undo } from './store'
-import { ask, openPalette } from './ui'
+import { ask, getUi, openPalette, togglePanel } from './ui'
 import type { Attachment, ItemPatch, Junction, Link, Op } from '../shared/items'
 
 export interface Command {
@@ -136,7 +136,10 @@ export function commandsFor(item: Item | null | undefined): Command[] {
     { label: 'Go to Overview', keys: 'G O', run: () => go('/overview') },
     { label: 'Go to Next', keys: 'G N', run: () => go('/next') },
     { label: 'Go to All items', keys: 'G A', run: () => go('/all') },
+    { label: getUi().sidebar ? 'Hide the sidebar' : 'Show the sidebar', keys: 'Ctrl \\', run: () => togglePanel('sidebar') },
+    { label: getUi().details ? 'Hide the details of notes' : 'Show the details of notes', keys: 'Ctrl Shift \\', run: () => togglePanel('details') },
     { label: 'Undo', keys: 'Ctrl Z', run: undo },
+    { label: 'Keyboard shortcuts', keys: '?', run: () => openPalette('shortcuts') },
     { label: 'Export everything', run: () => void exportAll() },
   )
   return list

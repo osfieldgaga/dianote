@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../icons'
 import { isHidden, projects, titleOf } from '../items'
 import { go, useRoute } from '../router'
 import { flush, pull, type SaveState, useStore } from '../store'
-import { openPalette } from '../ui'
+import { openPalette, togglePanel, useUi } from '../ui'
 
 const SAVE_TEXT: Record<SaveState, string> = {
   saved: 'Saved',
@@ -38,6 +38,31 @@ export function Link({ to, className, children, current, style, title, mouseOnly
   )
 }
 
+const SaveButton = ({ save }: { save: SaveState }) =>
+  <button className={`save save-${save}`} onClick={() => void (save === 'signed-out' ? location.reload() : (flush(), pull()))}>{SAVE_TEXT[save]}</button>
+
+/** Shows or hides a side panel. The cursor stays in the text. */
+export function PanelButton({ panel }: { panel: 'sidebar' | 'details' }) {
+  const open = useUi()[panel]
+  const label = `${open ? 'Hide' : 'Show'} ${panel}`
+  return (
+    <button className="icon-button" onMouseDown={(event) => event.preventDefault()} onClick={() => togglePanel(panel)} title={`${label} (Ctrl ${panel === 'details' ? 'Shift ' : ''}\\)`} aria-label={label} aria-expanded={open}>
+      <Icon name={panel} />
+    </button>
+  )
+}
+
+/** What is left of the sidebar when it is hidden: the way back, and any trouble with saving. */
+export function HiddenSidebar() {
+  const save = useStore((state) => state.save)
+  return (
+    <>
+      <div className="show-sidebar"><PanelButton panel="sidebar" /></div>
+      {save !== 'saved' && save !== 'saving' && <div className="save-trouble" role="status"><SaveButton save={save} /></div>}
+    </>
+  )
+}
+
 export function Sidebar() {
   const route = useRoute()
   const items = useStore((state) => state.items)
@@ -56,6 +81,7 @@ export function Sidebar() {
         <strong className="grow">Dianote</strong>
         <button className="icon-button" onClick={() => openPalette('commands')} title="Search and commands (Ctrl K)" aria-label="Search and commands"><Icon name="search" /></button>
         <button className="icon-button" onClick={() => openPalette('create')} title="New item (C)" aria-label="New item"><Icon name="plus" /></button>
+        <PanelButton panel="sidebar" />
       </div>
       {nav('/inbox', 'inbox', 'Inbox', 'inbox', inbox)}
       {nav('/next', 'next', 'Next', 'next')}
@@ -67,7 +93,10 @@ export function Sidebar() {
       </div>
       <div className="sidebar-foot">
         <button className="nav" onClick={() => void exportAll()}><Icon name="download" /> Export everything</button>
-        <div role="status"><button className={`save save-${save}`} onClick={() => void (save === 'signed-out' ? location.reload() : (flush(), pull()))}>{SAVE_TEXT[save]}</button></div>
+        <div className="sidebar-last">
+          <div className="grow" role="status"><SaveButton save={save} /></div>
+          <button className="icon-button" onClick={() => openPalette('shortcuts')} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><kbd>?</kbd></button>
+        </div>
       </div>
     </nav>
   )

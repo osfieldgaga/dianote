@@ -36,6 +36,8 @@ const paths = {
   archive: <><rect x="2.500" y="3" width="11" height="3" rx=".5" /><path d="M3.500 6v7h9V6M6.500 8.500h3" /></>,
   trash: <path d="M2.500 4.500h11M6 4.500v-2h4v2M4 4.500l.6 9h6.800l.6-9" />,
   download: <path d="M8 2.500v7.500m-3-3 3 3 3-3M3 13.500h10" />,
+  sidebar: <><rect x="2.500" y="3" width="11" height="10" rx="2" /><path d="M6.500 3v10" /></>,
+  details: <><rect x="2.500" y="3" width="11" height="10" rx="2" /><path d="M9.500 3v10" /></>,
   back: <path d="M9.500 3.500 5 8l4.500 4.500" />,
   chevron: <path d="m6 4 4 4-4 4" />,
   page: <path d="M6 3.500H3.500v9h9V10M9 3h4v4M13 3 7.500 8.500" />,

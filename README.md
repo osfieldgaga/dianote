@@ -40,7 +40,10 @@ repository, so back it up or use **Export everything** in the sidebar.
 | M, T, Delete | Move to a project, switch note/task, delete |
 | B, A, R | Add what comes before, what comes after, or a related item |
 | G then I / N / A / O | Go to Inbox / Next / All items / Overview |
+| Ctrl/Cmd \ | Hide or show the sidebar |
+| Ctrl/Cmd Shift \ | Hide or show the details beside a note |
 | Ctrl/Cmd Z | Undo (inside a note, undoes typing) |
+| ? | Show all shortcuts |
 | Esc | Leave the text, so single keys work |
 
 ## On a graph

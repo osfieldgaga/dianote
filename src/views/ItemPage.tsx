@@ -6,14 +6,15 @@ import { Editor, type EditorHandle } from '../editor/Editor'
 import { Icon, StatusIcon, TypeIcon } from '../icons'
 import { isClosed, STATUS_LABEL, titleOf, TYPE_LABEL, urgency, waitingFor } from '../items'
 import { change, getItem, removeConflict, saveText, toast, useGraph, useStore } from '../store'
-import { openPalette } from '../ui'
+import { openPalette, useUi } from '../ui'
 import { Connections } from './Connections'
-import { Link } from './Sidebar'
+import { Link, PanelButton } from './Sidebar'
 
 export function ItemPage({ item }: { item: Item }) {
   const project = useStore((state) => (item.project_id ? state.items.get(item.project_id) : undefined))
   const clash = useGraph().dateConflict(item)
   const waiting = waitingFor(item)
+  const { details } = useUi()
   const conflicts = useStore((state) => state.conflicts)
   const editor = useRef<EditorHandle>(null)
   const title = useRef<HTMLTextAreaElement>(null)
@@ -49,12 +50,13 @@ export function ItemPage({ item }: { item: Item }) {
       <header className="top">
         <Link to={home.to} className="crumb"><Icon name="back" /> <span className="ellipsis">{home.label}</span></Link>
         <span className="grow" />
-        <button className="button" onMouseDown={(event) => event.preventDefault()} onClick={() => void copy()}><Icon name="copy" /> Copy as Markdown</button>
-        <button className="button" onMouseDown={(event) => event.preventDefault()} onClick={() => files.current?.click()}><Icon name="clip" /> Attach</button>
+        <button className="button" onMouseDown={(event) => event.preventDefault()} onClick={() => void copy()} title="Copy as Markdown"><Icon name="copy" /> <span className="label">Copy as Markdown</span></button>
+        <button className="button" onMouseDown={(event) => event.preventDefault()} onClick={() => files.current?.click()} title="Attach"><Icon name="clip" /> <span className="label">Attach</span></button>
         <input ref={files} type="file" multiple hidden onChange={(event) => { editor.current?.attach([...(event.target.files ?? [])]); event.target.value = '' }} />
+        <PanelButton panel="details" />
       </header>
       {/* Escape leaves the text, so single-key shortcuts work. */}
-      <div className="scroll item-page" onKeyDown={(event) => event.key === 'Escape' && (event.target as HTMLElement).blur()}>
+      <div className={`scroll item-page ${details ? '' : 'no-details'}`} onKeyDown={(event) => event.key === 'Escape' && (event.target as HTMLElement).blur()}>
         <article>
           {conflicts.filter((conflict) => conflict.item_id === item.id).map((conflict) => (
             <OtherVersion
@@ -78,7 +80,7 @@ export function ItemPage({ item }: { item: Item }) {
           <Editor key={item.id} item={item} ref={editor} onLeaveTop={() => title.current?.focus()} />
           <Connections item={item} />
         </article>
-        <aside aria-label="Properties">
+        {details && <aside aria-label="Properties">
           <Property label="Type" onClick={item.type === 'project' ? undefined : () => openPalette('type', item.id)}><TypeIcon type={item.type} /> {TYPE_LABEL[item.type]}</Property>
           {item.status && <Property label="Status" onClick={() => openPalette('status', item.id)}><StatusIcon status={item.status} /> {STATUS_LABEL[item.status]}</Property>}
           {item.type !== 'project' && <Property label="Project" onClick={() => openPalette('project', item.id)}><Icon name={project ? 'project' : 'inbox'} /> <span className="ellipsis">{project ? titleOf(project) : 'Inbox'}</span></Property>}
@@ -94,7 +96,7 @@ export function ItemPage({ item }: { item: Item }) {
           {(item.archived || (item.type === 'project' && isClosed(item))) && <button className="nav" onClick={() => toggleArchive(item)}><Icon name="archive" /> {item.archived ? 'Restore from archive' : 'Archive'}</button>}
           <button className="nav" onClick={() => void deleteItem(item)}><Icon name="trash" /> Delete</button>
           <p className="muted small">Created {new Date(item.created_at).toLocaleDateString()}<br />Changed {new Date(item.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
-        </aside>
+        </aside>}
       </div>
     </>
   )

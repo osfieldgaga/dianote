@@ -3,13 +3,13 @@ import { deleteItem, switchType } from './actions'
 import { pathOf, titleOf } from './items'
 import { go, useRoute } from './router'
 import { dismissToast, getItem, undo, useStore } from './store'
-import { getUi, openPalette, setActive } from './ui'
+import { getUi, openPalette, setActive, togglePanel, useUi } from './ui'
 import { lazy, Suspense } from 'react'
 import { ItemPage } from './views/ItemPage'
 import { Ask } from './views/Ask'
 import { AllItems, Inbox, isTyping, Next, Project, ProjectHeader } from './views/Lists'
 import { Palette } from './views/Palette'
-import { Link, Sidebar } from './views/Sidebar'
+import { HiddenSidebar, Link, Sidebar } from './views/Sidebar'
 
 function useShortcuts() {
   useEffect(() => {
@@ -19,6 +19,10 @@ function useShortcuts() {
       if (command && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         return openPalette('commands')
+      }
+      if (command && !event.altKey && (event.key === '\\' || event.code === 'Backslash')) {
+        event.preventDefault()
+        return togglePanel(event.shiftKey ? 'details' : 'sidebar')
       }
       if (getUi().palette || getUi().question || isTyping(event)) return
       if (command && !event.shiftKey && event.key.toLowerCase() === 'z') {
@@ -41,6 +45,7 @@ function useShortcuts() {
         event.preventDefault()
         action()
       }
+      if (key === '?') return run(() => openPalette('shortcuts'))
       if (key === 'c') return run(() => openPalette('create'))
       if (!item || item.deleted_at) return
       if (key === 's' && item.type !== 'note') run(() => openPalette('status', item.id))
@@ -116,12 +121,13 @@ function ToastMessage() {
 export function App() {
   const loaded = useStore((state) => state.loaded)
   const save = useStore((state) => state.save)
+  const { sidebar } = useUi()
   useShortcuts()
   if (!loaded) return <p className="empty">{save === 'offline' ? 'Cannot reach the server. Trying again…' : save === 'signed-out' ? 'You are signed out. Reload to sign in.' : ''}</p>
   return (
-    <div className="app">
-      <Sidebar />
-      <main><Main /></main>
+    <div className={`app ${sidebar ? '' : 'no-sidebar'}`}>
+      {sidebar && <Sidebar />}
+      <main>{!sidebar && <HiddenSidebar />}<Main /></main>
       <Palette />
       <Ask />
       <ToastMessage />
