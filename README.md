@@ -1,6 +1,7 @@
 # Dianote
 
 Notes and tasks, organized into projects. The full plan is in `docs/`.
+It is meant to be used with an AI agent, and can serve as its knowledge base.
 All four phases are in: notes and projects, links and Next, project graphs, and the Overview.
 
 ## Run it on your laptop
@@ -12,6 +13,27 @@ Then open http://localhost:5180.
 
 Your notes and files are stored in `local-data/`. It is not part of the
 repository, so back it up or use **Export everything** in the sidebar.
+
+## Use it with an AI agent
+
+Open this folder in an agent such as Claude Code while the app is running. Your notes, tasks
+and the links between them then work as a knowledge base: the agent can read them, answer from
+them and add to them through the app's API (`GET /api/sync`, `POST /api/changes`).
+
+What the agent reads is sent to the AI service behind it.
+
+**Import a file.** Type `/import-tasks` with a file, or ask for it in your own words. It turns
+these into tasks, milestones, notes and links:
+
+- pictures of a graph or whiteboard
+- spreadsheets: Excel, ODS, CSV
+- diagrams: draw.io, Excalidraw, Mermaid, Graphviz, Visio
+- PDF, Word, PowerPoint, Markdown and plain text
+- exports from MS Project (XML), Trello, Jira, GitHub and calendars
+
+It asks which project the file belongs in, checks for mistakes and likely duplicates before
+saving, and can undo an import. Spreadsheets need Python with `openpyxl`, and Office files
+other than `.xlsx` need LibreOffice. The skill is in `.claude/skills/import-tasks/`.
 
 ## Check it
 
