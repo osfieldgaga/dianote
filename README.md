@@ -55,3 +55,7 @@ repository, so back it up or use **Export everything** in the sidebar.
 The app refuses every request until these are set for the Worker:
 `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ALLOWED_EMAIL`, from Cloudflare Access.
 The real database ID comes from `DIANOTE_D1_ID`. Keep all of them out of the repository.
+
+## License
+
+Free to use, including at work, and to change for your own use. Not to be distributed. See [LICENSE](LICENSE).
