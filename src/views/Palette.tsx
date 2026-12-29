@@ -101,7 +101,7 @@ function Picker({ mode, itemId }: { mode: Exclude<PaletteMode, 'create'>; itemId
             {option.hint && <kbd>{option.hint}</kbd>}
           </li>
         ))}
-        {!options.length && <li className="empty-option">{mode === 'due' || mode === 'start' ? 'Not a date I can read' : inbox ? 'Move this task into a project first, then link it to others there.' : mode === 'before' || mode === 'after' ? 'Nothing found. Type a title to create it.' : 'Nothing found'}</li>}
+        {!options.length && <li className="empty-option">{mode === 'due' || mode === 'start' ? 'Not a date I can read' : inbox ? 'Move this task into a project first, then link it to others.' : mode === 'before' || mode === 'after' ? 'Nothing found. Type a title to create it.' : 'Nothing found'}</li>}
       </ul>
     </>
   )
@@ -173,21 +173,21 @@ function linkOptions(mode: 'before' | 'after' | 'related', item: Item, items: Ma
     mode === 'related' ? graph.relatedLinks(item.id).flatMap((link) => [link.from_id, link.to_id])
       : graph.neighbours(item.id, mode).map((n) => n.item.id),
   )
-  // Then links stay on one level, so only offer what could work. Loops are
-  // still offered, and refused with a message that explains them.
-  const scope = graph.scopeOf(item.id)
-  const fits = (other: Item) => mode === 'related' || (scope !== null && graph.scopeOf(other.id) === scope)
+  // Then links join projects or tasks, so only offer what could work. Loops
+  // are still offered, and refused with a message that explains them.
+  const level = graph.levelOf(item.id)
+  const fits = (other: Item) => mode === 'related' || (level !== null && graph.levelOf(other.id) === level)
   const options: Option[] = [...items.values()]
     .filter((other) => other.id !== item.id && !linked.has(other.id) && !isHidden(other, items) && fits(other) && words.every((word) => other.title.toLowerCase().includes(word)))
     .sort((a, b) => +(b.project_id === item.project_id) - +(a.project_id === item.project_id) || b.updated_at.localeCompare(a.updated_at))
     .slice(0, 50)
     .map((other) => ({
       key: other.id, label: titleOf(other), icon: <ItemIcon item={other} />,
-      hint: mode === 'related' && other.project_id ? titleOf(items.get(other.project_id)) : undefined,
+      hint: other.project_id && other.project_id !== item.project_id ? titleOf(items.get(other.project_id)) : undefined,
       run: () => (mode === 'before' ? addLink(other, item, 'then') : addLink(item, other, mode === 'after' ? 'then' : 'related')),
     }))
   const title = query.trim()
-  if (title && (mode === 'related' || scope !== null)) {
+  if (title && (mode === 'related' || level !== null)) {
     const type = mode === 'related' ? 'note' : item.type
     options.push({
       key: 'new', label: `Create ${type} “${title}”`, icon: <Icon name="plus" />,

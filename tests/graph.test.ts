@@ -62,9 +62,9 @@ describe('ready and blocked', () => {
     expect(graph.isReady(a)).toBe(false)
     expect(graph.reasons(a).projects.map((p) => p.id)).toEqual(['p'])
   })
-  it('ignores deleted items and links between different projects', () => {
+  it('ignores deleted items and tasks in the Inbox', () => {
     expect(ready(make('a b', 'a>b', { a: { deleted_at: 'x' } }))).toContain('b')
-    expect(ready(make('a b', 'a>b', { a: { project_id: 'q' } }))).toBe('a b')
+    expect(ready(make('a b', 'a>b', { a: { project_id: null } }))).toBe('a b')
   })
   it('counts everything waiting, once', () => {
     const graph = make('a b c d', 'a>b a>c b>d c>d')
@@ -100,9 +100,9 @@ describe('links that are refused', () => {
   })
   it('notes, other levels, the Inbox and repeats', () => {
     expect(then(graph, 'n', 'a')).toMatch(/Notes/)
-    expect(then(graph, 'a', 'other')).toMatch(/different projects/)
+    expect(then(graph, 'a', 'other')).toBeNull()
     expect(then(graph, 'p', 'a')).toMatch(/project to a project/)
-    expect(then(make('a b', '', { a: { project_id: null } }), 'a', 'b')).toMatch(/same project/)
+    expect(then(make('a b', '', { a: { project_id: null } }), 'a', 'b')).toMatch(/Inbox/)
     expect(then(graph, 'a', 'b')).toMatch(/already/)
     expect(related(graph, 'n', 'a')).toMatch(/already/)
     expect(related(graph, 'a', 'other')).toBeNull()
@@ -141,5 +141,36 @@ describe('joining both sides of something removed', () => {
   it('never gives a junction two ways out', () => {
     expect(bridge(make('a b t x y J1', 'a>J1 b>J1 J1>t t>x t>y'), 't')).toBe('a>x a>y b>x b>y')
     expect(bridge(make('a b t x J1', 'a>J1 b>J1 J1>t t>x'), 't')).toBe('J1>x')
+  })
+})
+
+describe('tasks of different projects', () => {
+  // Project P holds a and b, project Q holds x and y.
+  const inQ = { q: { type: 'project', project_id: null }, x: { project_id: 'q' }, y: { project_id: 'q' } } as Record<string, Extra>
+  it('block each other, also through a junction', () => {
+    expect(blockers(make('q a b x y', 'a>x', inQ), 'x')).toBe('a')
+    expect(ready(make('q a b x y', 'a>x', inQ, { a: 'done' }))).toBe('b x y')
+    expect(blockers(make('q a b x y J1', 'a>J1 y>J1 J1>x', inQ), 'x')).toBe('a y')
+  })
+  it('cannot loop, however many projects are involved', () => {
+    expect(then(make('q a b x y', 'a>x x>b', inQ), 'b', 'a')).toBe('This would make a loop: A → X → B → A.')
+  })
+  it('cannot go against the order of the projects', () => {
+    const ordered = make('q a b x y', 'p>q', inQ)
+    expect(then(ordered, 'x', 'a')).toBe('This would make a loop: A → P → Q → X → A.')
+    expect(then(ordered, 'a', 'x')).toBeNull()
+    expect(then(make('q a b x y', 'x>a', inQ), 'p', 'q')).toMatch(/loop/)
+    expect(then(make('q a b x y', 'x>a', inQ), 'q', 'p')).toBeNull()
+    // Without an order between the projects, both directions are fine.
+    expect(then(make('q a b x y', 'a>x', inQ), 'y', 'b')).toBeNull()
+    // Also through a junction between projects.
+    expect(then(make('q a x J1', 'p>J1 J1>q', inQ, {}, null), 'x', 'a')).toMatch(/loop/)
+  })
+  it('stay linked when moved, unless that makes a loop', () => {
+    const moved = (graph: Graph, id: string, to: string | null) => graph.brokenByMove(id, to).map((l) => `${l.from_id}>${l.to_id}`)
+    expect(moved(make('q a b x y', 'a>b', inQ), 'b', 'q')).toEqual([])
+    expect(moved(make('q a b x y', 'a>b', inQ), 'b', null)).toEqual(['a>b'])
+    expect(moved(make('q a b x y', 'p>q a>b', inQ), 'b', 'q')).toEqual([])
+    expect(moved(make('q a b x y', 'p>q a>b', inQ), 'a', 'q')).toEqual(['a>b'])
   })
 })

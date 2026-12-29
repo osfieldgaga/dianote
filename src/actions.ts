@@ -4,7 +4,7 @@ import { isClosed, pathOf, titleOf } from './items'
 import { go, parseRoute } from './router'
 import { api, change, flush, getGraph, getItem, getState, toast, undo } from './store'
 import { ask, openPalette } from './ui'
-import type { Attachment, ItemPatch, Junction, Op } from '../shared/items'
+import type { Attachment, ItemPatch, Junction, Link, Op } from '../shared/items'
 
 export interface Command {
   label: string
@@ -38,8 +38,12 @@ export async function deleteNodes(ids: string[]): Promise<boolean> {
   const joints = ids.map((id) => junctions.get(id)).filter((junction) => junction && !junction.deleted_at) as Junction[]
   if (!chosen.length && !joints.length) return false
 
-  const graph = getGraph()
-  const joins = graph.bridge(new Set(ids))
+  // A project goes with everything in it, which others may be waiting on.
+  const gone = new Set(chosen.filter((item) => item.type === 'project').map((item) => item.id))
+  const inside = [...items.values()].filter((item) => item.project_id && gone.has(item.project_id) && !item.deleted_at)
+  const jointsInside = [...junctions.values()].filter((junction) => junction.project_id && gone.has(junction.project_id) && !junction.deleted_at)
+
+  const joins = getGraph().bridge(new Set([...ids, ...inside.map(({ id }) => id), ...jointsInside.map(({ id }) => id)]))
   let join = false
   if (joins.length) {
     const what = chosen.length + joints.length > 1 ? 'these' : chosen.length ? `“${titleOf(chosen[0])}”` : 'this junction'
@@ -52,13 +56,12 @@ export async function deleteNodes(ids: string[]): Promise<boolean> {
     join = answer === 'join'
   }
 
-  const inside = chosen.filter((item) => item.type === 'project').flatMap((project) => [...items.values()].filter((item) => item.project_id === project.id && !item.deleted_at))
   const extra = inside.length ? ` and ${inside.length} ${inside.length === 1 ? 'item' : 'items'} inside it` : ''
   const label = chosen.length + joints.length > 1 ? `Deleted ${chosen.length + joints.length} things` : chosen.length ? `Deleted “${titleOf(chosen[0])}”` : 'Deleted a junction'
   const changes: Op[] = [
     // Links to deleted items simply stop counting, so undo brings them back too.
     ...[...chosen, ...inside].map(({ id }) => ({ id, set: { deleted: true } })),
-    ...joints.map(({ id }): Op => ({ of: 'junction', id, set: { deleted: true } })),
+    ...[...joints, ...jointsInside].map(({ id }): Op => ({ of: 'junction', id, set: { deleted: true } })),
     ...(join ? joins.map((link) => newLink(link.from_id, link.to_id, 'then')) : []),
   ]
   return change(changes, label + extra, true)
@@ -72,11 +75,9 @@ export async function deleteItem(item: Item) {
 }
 
 /** Makes a change that would break then links, after asking. */
-async function changeWithoutLinks(item: Item, set: ItemPatch, label: string, why: string, announce = false) {
-  const graph = getGraph()
-  const links = [...graph.linksInto(item.id), ...graph.linksOutOf(item.id)]
+async function changeWithoutLinks(item: Item, links: Link[], set: ItemPatch, label: string, why: string, announce = false) {
   if (links.length) {
-    const count = links.length === 1 ? 'its then link' : `its ${links.length} then links`
+    const count = links.length === 1 ? 'a then link' : `${links.length} then links`
     const answer = await ask({ title: `Remove ${count}?`, text: why, options: [{ value: 'yes', label: 'Remove and continue' }] })
     if (!answer) return
   }
@@ -86,8 +87,8 @@ async function changeWithoutLinks(item: Item, set: ItemPatch, label: string, why
 export function moveToProject(item: Item, project: Item | null) {
   if ((project?.id ?? null) === item.project_id) return
   // A new graph finds its own place for the box.
-  void changeWithoutLinks(item, { project_id: project?.id ?? null, x: null, y: null }, `Moved “${titleOf(item)}” to ${project ? titleOf(project) : 'the Inbox'}`,
-    'Then links stay inside one project, so moving this task removes them.')
+  void changeWithoutLinks(item, getGraph().brokenByMove(item.id, project?.id ?? null), { project_id: project?.id ?? null, x: null, y: null }, `Moved “${titleOf(item)}” to ${project ? titleOf(project) : 'the Inbox'}`,
+    project ? 'There they would make a loop with the order of your projects.' : 'Tasks in the Inbox cannot have then links.')
 }
 
 /** Adds a link, with the item named in the undo message. */
@@ -102,7 +103,7 @@ export function toggleArchive(item: Item) {
 }
 
 export const switchType = (item: Item) =>
-  void changeWithoutLinks(item, { type: item.type === 'note' ? 'task' : 'note' }, `Turned “${titleOf(item)}” into a ${item.type === 'note' ? 'task' : 'note'}`,
+  void changeWithoutLinks(item, [...getGraph().linksInto(item.id), ...getGraph().linksOutOf(item.id)], { type: item.type === 'note' ? 'task' : 'note' }, `Turned “${titleOf(item)}” into a ${item.type === 'note' ? 'task' : 'note'}`,
     'Notes are never done, so they cannot have then links.', true)
 
 export function commandsFor(item: Item | null | undefined): Command[] {

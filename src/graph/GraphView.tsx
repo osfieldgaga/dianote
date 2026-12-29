@@ -6,7 +6,7 @@ import { createContext, memo, type MouseEvent, use, useCallback, useEffect, useM
 import type { Item, Link } from '../../shared/items'
 import { deleteNodes, removeLinks } from '../actions'
 import { Icon, ItemIcon, TypeIcon } from '../icons'
-import { isClosed, isHidden, progress, STATUS_LABEL, titleOf, urgency } from '../items'
+import { awayNote, isClosed, isHidden, progress, STATUS_LABEL, titleOf, urgency } from '../items'
 import { formatDate } from '../../shared/dates'
 import { go } from '../router'
 import { change, getState, saveQuietly, toast, useGraph, useStore } from '../store'
@@ -24,7 +24,15 @@ interface Draft {
   from: string | null
   type: NewType
 }
-type ItemNodeData = { item: Item; blockedBy: number; reason: string; clash: string; done: number; total: number }
+/** An arrow to or from another project. One link may show as several, when it leads to a junction there. */
+interface Cross {
+  id: string
+  link: Link
+  from: string
+  to: string
+}
+const linkOf = (edgeId: string) => edgeId.split(' ')[0]
+type ItemNodeData = { item: Item; blockedBy: number; reason: string; clash: string; done: number; total: number; away: string }
 type Box$ = Node<ItemNodeData, 'item'> | Node<Record<string, never>, 'junction'> | Node<{ draft: Draft }, 'draft'>
 
 const DraftContext = createContext<{ finish(title: string | null): void; setType(type: NewType): void }>(null!)
@@ -36,18 +44,19 @@ const Handles = () =>
   [Position.Top, Position.Right, Position.Bottom, Position.Left].map((side) => <Handle key={side} id={side} type="source" position={side} />)
 
 const ItemNode = memo(function ItemNode({ data, selected }: NodeProps<Node<ItemNodeData, 'item'>>) {
-  const { item, blockedBy, reason, clash, done, total } = data
+  const { item, blockedBy, reason, clash, done, total, away } = data
   const urgent = urgency(item)
   const state = item.type === 'note' ? 'Note' : isClosed(item) || item.status === 'doing' ? STATUS_LABEL[item.status!] : blockedBy ? `Blocked by ${blockedBy}` : reason ? 'Project blocked' : 'Ready'
   const look = item.type === 'note' ? 'note' : item.status
   return (
-    <div className={`box box-${look} ${reason ? 'box-blocked' : ''} ${selected ? 'box-selected' : ''}`} title={reason || undefined}>
+    <div className={`box box-${look} ${reason ? 'box-blocked' : ''} ${away ? 'box-away' : ''} ${selected ? 'box-selected' : ''}`} title={[away && `In ${away}`, reason].filter(Boolean).join('. ') || undefined}>
       <div className="box-title"><ItemIcon item={item.type === 'project' ? { ...item, type: 'task' } : item} /><span>{titleOf(item)}</span></div>
       <div className="box-info">
+        {away && <span className="box-project"><Icon name="project" /> {away}</span>}
         <span className={state === 'Ready' ? 'box-ready' : ''}>{state}{reason && item.status === 'doing' && ' · blocked'}</span>
         {item.type === 'project' && total > 0 && <span>{done} of {total} done</span>}
-        {clash && <span className="due-today" title={clash}><Icon name="warn" /> Dates</span>}
-        {item.due_date && <span className={urgent === 'Overdue' ? 'overdue' : urgent ? 'due-today' : ''}>{urgent === 'Overdue' ? 'Overdue' : urgent ?? formatDate(item.due_date)}</span>}
+        {clash && !away && <span className="due-today" title={clash}><Icon name="warn" /> Dates</span>}
+        {item.due_date && !away && <span className={urgent === 'Overdue' ? 'overdue' : urgent ? 'due-today' : ''}>{urgent === 'Overdue' ? 'Overdue' : urgent ?? formatDate(item.due_date)}</span>}
       </div>
       <Handles />
     </div>
@@ -156,7 +165,26 @@ function Canvas({ projectId }: { projectId: string | null }) {
     const joints = [...junctions.values()].filter((junction) => !junction.deleted_at && junction.project_id === projectId)
     const ids = new Set([...list, ...joints].map(({ id }) => id))
     const links = graph.links.filter((link) => ids.has(link.from_id) && ids.has(link.to_id))
-    return { list, joints, links }
+    // Tasks of other projects that ours wait on, or that wait on ours. They
+    // are only visiting: their own graph decides where they really are.
+    const away = new Map<string, Item>()
+    const across: Cross[] = []
+    if (projectId) {
+      for (const link of graph.links) {
+        if (link.kind !== 'then' || ids.has(link.from_id) === ids.has(link.to_id)) continue
+        const arriving = ids.has(link.to_id)
+        const far = arriving ? link.from_id : link.to_id
+        // A junction elsewhere stands for the tasks behind it.
+        const found = junctions.has(far) ? graph.neighbours(far, arriving ? 'before' : 'after').map((n) => n.item.id) : [far]
+        for (const id of found) {
+          const item = items.get(id)
+          if (!item || item.project_id === projectId) continue
+          away.set(id, item)
+          across.push({ id: found[0] === far ? link.id : `${link.id} ${id}`, link, from: arriving ? id : link.from_id, to: arriving ? link.to_id : id })
+        }
+      }
+    }
+    return { list, joints, links, away: [...away.values()], across }
   }, [items, junctions, graph, projectId])
 
   const boxes = useMemo((): Box[] => [
@@ -171,18 +199,24 @@ function Canvas({ projectId }: { projectId: string | null }) {
     if (placed.size) saveQuietly(moveOps([...placed].map(([id, at]) => ({ id, ...at })), getState().junctions))
   }, [placed])
 
+  const visitors = useMemo((): Box[] => members.away.map((item) => ({ id: item.id, x: null, y: null, width: WIDTH, height: HEIGHT })), [members])
+  const visits = useMemo((): Arrow[] => members.across.map(({ from, to }) => ({ from, to, kind: 'then' })), [members])
+
   const shown = useMemo(() => {
     const position = new Map(boxes.map((box) => [box.id, placed.get(box.id) ?? { x: box.x!, y: box.y! }]))
-    const visible = members.list.filter((item) =>
+    // Visitors stay beside the box they are linked to, wherever that goes.
+    if (visitors.length) for (const [id, at] of placeNew([...boxes.map((box) => ({ ...box, ...position.get(box.id)! })), ...visitors], visits)) position.set(id, at)
+    const away = new Set(visitors.map((box) => box.id))
+    const visible = [...members.list, ...members.away].filter((item) =>
       !(hideClosed && (item.status === 'skipped' || item.status === 'cancelled')) && !(hideNotes && item.type === 'note'))
     const result: Box$[] = visible.map((item) => {
       const { items: before, projects } = graph.reasons(item)
-      const names = [...before, ...projects].map((i) => i.title || 'Untitled').join(', ')
+      const names = [...before, ...projects].map((i) => (i.title || 'Untitled') + awayNote(i, item)).join(', ')
       const clash = graph.dateConflict(item)
       return {
-        id: item.id, type: 'item' as const, position: position.get(item.id)!, width: WIDTH, height: HEIGHT, ariaLabel: titleOf(item),
+        id: item.id, type: 'item' as const, position: position.get(item.id)!, width: WIDTH, height: HEIGHT, ariaLabel: titleOf(item) + (away.has(item.id) ? awayNote(item, { project_id: projectId }) : ''), draggable: !away.has(item.id),
         data: {
-          item, blockedBy: before.length, reason: names && `${before.length ? 'Blocked by' : 'Project blocked by'} ${names}`,
+          item, away: away.has(item.id) ? titleOf(items.get(item.project_id!)) : '', blockedBy: before.length, reason: names && `${before.length ? 'Blocked by' : 'Project blocked by'} ${names}`,
           clash: clash ? `Date conflict with “${clash.title || 'Untitled'}”` : '',
           ...(item.type === 'project' ? progress(item, items) : { done: 0, total: 0 }),
         },
@@ -190,7 +224,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
     })
     for (const joint of members.joints) result.push({ id: joint.id, type: 'junction', position: position.get(joint.id)!, width: JUNCTION_SIZE, height: JUNCTION_SIZE, ariaLabel: 'Junction', data: {} })
     return result
-  }, [boxes, placed, members, graph, items, hideClosed, hideNotes])
+  }, [boxes, placed, visitors, visits, members, graph, items, hideClosed, hideNotes, projectId])
 
   // Keep the selection, and reuse unchanged boxes so they are not drawn again.
   useEffect(() => {
@@ -210,8 +244,9 @@ function Canvas({ projectId }: { projectId: string | null }) {
 
   const edges = useMemo((): Edge[] => {
     const visible = new Set(shown.map((node) => node.id))
-    const list: Edge[] = members.links.filter((link) => visible.has(link.from_id) && visible.has(link.to_id)).map((link) => ({
-      id: link.id, source: link.from_id, target: link.to_id, type: 'link', data: { kind: link.kind }, selected: link.id === selectedEdge,
+    const all = [...members.links.map((link): Cross => ({ id: link.id, link, from: link.from_id, to: link.to_id })), ...members.across]
+    const list: Edge[] = all.filter(({ from, to }) => visible.has(from) && visible.has(to)).map(({ id, link, from, to }) => ({
+      id, source: from, target: to, type: 'link', data: { kind: link.kind }, selected: id === selectedEdge,
       markerEnd: link.kind === 'then' ? { type: MarkerType.ArrowClosed, width: 18, height: 18, color: 'var(--arrow)' } : undefined,
     }))
     if (draft?.from) list.push({ id: 'draft', source: draft.from, target: 'draft', type: 'link', data: { kind: draft.type === 'note' ? 'related' : 'then' }, selectable: false })
@@ -227,7 +262,10 @@ function Canvas({ projectId }: { projectId: string | null }) {
   const onlySelected = selected.length === 1 && selected[0].type === 'item' ? selected[0].id : null
   useEffect(() => setActiveItem(onlySelected), [onlySelected])
 
-  const openItem = useCallback((item: Item) => go(projectId ? `/item/${item.id}` : `/project/${item.id}/graph`), [projectId])
+  // A visiting task leads to the graph where it belongs.
+  const openItem = useCallback((item: Item) =>
+    go(!projectId ? `/project/${item.id}/graph` : item.project_id === projectId ? `/item/${item.id}` : `/project/${item.project_id}/graph`), [projectId])
+
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -239,8 +277,13 @@ function Canvas({ projectId }: { projectId: string | null }) {
         selectOnly(null)
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         const ids = nodes.filter((node) => node.selected && node.type !== 'draft').map((node) => node.id)
-        if (selectedEdge) removeLinks([selectedEdge])
-        else if (ids.length) void deleteNodes(ids)
+        // Deleting a visitor only unlinks it. The task stays in its own project.
+        const visiting = new Set(members.away.map((item) => item.id))
+        const own = ids.filter((id) => !visiting.has(id))
+        const unlink = members.across.filter(({ from, to }) => [from, to].some((id) => visiting.has(id) && ids.includes(id))).map(({ link }) => link.id)
+        if (selectedEdge) removeLinks([linkOf(selectedEdge)])
+        else if (own.length) void deleteNodes(own)
+        else if (unlink.length) removeLinks([...new Set(unlink)])
         setMenu(null)
         setSelectedEdge(null)
         event.preventDefault()
@@ -252,7 +295,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [nodes, selectedEdge, onlySelected, selectOnly, openItem])
+  }, [nodes, selectedEdge, onlySelected, selectOnly, openItem, members])
 
   const newType: NewType = projectId ? 'task' : 'project'
   const startDraft = useCallback((point: { x: number; y: number }, from: string | null) => {
@@ -274,14 +317,16 @@ function Canvas({ projectId }: { projectId: string | null }) {
     const { items, junctions } = getState()
     const moves = moved.map(({ id, position }) => ({ id, ...position })).filter(({ id, x, y }) => {
       const before = items.get(id) ?? junctions.get(id)
-      return before && (before.x !== Math.round(x) || before.y !== Math.round(y))
+      return before && boxes.some((box) => box.id === id) && (before.x !== Math.round(x) || before.y !== Math.round(y))
     })
     if (moves.length) change(moveOps(moves, junctions), moves.length === 1 ? 'Moved a box' : `Moved ${moves.length} boxes`)
   }
 
   const tidyUp = () => {
     const visible = new Set(shown.map((node) => node.id))
-    const moves = [...tidy(boxes.filter((box) => visible.has(box.id)), arrows)].map(([id, at]) => ({ id, ...at }))
+    // Visitors take part so that there is room for them, but are not moved in their own graph.
+    const own = new Set(boxes.map((box) => box.id))
+    const moves = [...tidy([...boxes, ...visitors].filter((box) => visible.has(box.id)), [...arrows, ...visits])].filter(([id]) => own.has(id)).map(([id, at]) => ({ id, ...at }))
     const { items, junctions } = getState()
     const real = moves.filter(({ id, x, y }) => { const before = items.get(id) ?? junctions.get(id); return before?.x !== x || before.y !== y })
     if (!real.length) return toast('Already tidy')
@@ -331,7 +376,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
           onMoveStart={() => setMenu(null)}
           onEdgeClick={(event, edge) => {
             const area = canvas.current!.getBoundingClientRect()
-            const clicked = getState().links.get(edge.id)
+            const clicked = getState().links.get(linkOf(edge.id))
             if (!clicked) return
             selectOnly(null)
             setSelectedEdge(edge.id)
@@ -344,10 +389,15 @@ function Canvas({ projectId }: { projectId: string | null }) {
             const under = document.elementsFromPoint(x, y)
             const idOf = (selector: string) => under.map((el) => el.closest(selector)?.getAttribute('data-id')).find((id) => id && id !== 'draft')
             const node = idOf('.react-flow__node') ?? connection.toNode?.id
-            if (node) return node === from ? undefined : connect(from, node)
+            if (node) {
+              if (node === from) return
+              const visiting = (id: string) => members.away.some((item) => item.id === id)
+              if (visiting(from) && visiting(node)) return toast('Both are in other projects. Link them there.')
+              return connect(from, node)
+            }
             const point = flow.screenToFlowPosition({ x, y })
             const edge = idOf('.react-flow__edge')
-            if (edge) return mergeInto(from, edge, point, projectId)
+            if (edge) return mergeInto(from, linkOf(edge), point, projectId)
             if (under.some((el) => el.classList.contains('react-flow__pane'))) startDraft(point, from)
           }}
         >

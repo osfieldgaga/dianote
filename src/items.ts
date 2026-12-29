@@ -1,6 +1,6 @@
 import { addDays, today } from '../shared/dates'
 import type { Item, Status } from '../shared/items'
-import { isClosed } from '../shared/graph'
+import { type GraphItem, isClosed } from '../shared/graph'
 import { change, getGraph, getItem, getState, toast } from './store'
 import { ask } from './ui'
 
@@ -86,11 +86,16 @@ async function offerToFinishProject(item: Item) {
   if (answer) setStatus(getItem(project.id) ?? project, 'done')
 }
 
+/** Names the project of something that is not in the same project as `from`. */
+export function awayNote(item: Pick<Item, 'project_id'>, from: Pick<Item, 'project_id'>) {
+  return item.project_id && item.project_id !== from.project_id ? ` (${titleOf(getItem(item.project_id))})` : ''
+}
+
 /** One line saying why an item is waiting, or null. */
 export function waitingFor(item: Item): string | null {
   const { items, projects } = getGraph().reasons(item)
   if (!items.length && !projects.length) return null
-  const names = (list: { title: string }[]) => list.slice(0, 2).map((i) => i.title || 'Untitled').join(', ') + (list.length > 2 ? ` and ${list.length - 2} more` : '')
+  const names = (list: GraphItem[]) => list.slice(0, 2).map((i) => (i.title || 'Untitled') + awayNote(i, item)).join(', ') + (list.length > 2 ? ` and ${list.length - 2} more` : '')
   return items.length ? `Blocked by ${names(items)}` : `Project blocked by ${names(projects)}`
 }
 

@@ -20,6 +20,7 @@ export function Connections({ item }: { item: Item }) {
       <li key={link.id + id} className={waiting ? 'blocked' : ''}>
         <ItemIcon item={other} />
         <Link to={pathOf(other)} className={`grow ellipsis ${other.status === 'cancelled' ? 'struck' : ''}`}>{titleOf(other)}</Link>
+        {other.project_id && other.project_id !== item.project_id && <span className="tag">{titleOf(items.get(other.project_id))}</span>}
         {note && <span className="muted small">{note}</span>}
         <Dates item={other} />
         <button className="icon-button" onClick={() => removeLinks([link.id])} aria-label={`Remove link to ${titleOf(other)}`} title="Remove link"><Icon name="close" /></button>

@@ -47,6 +47,7 @@ repository, so back it up or use **Export everything** in the sidebar.
 - Double-click empty space to add a box, or a box to open it.
 - Pull an arrow from the edge of a box to another box to link them, or into empty space to create the next one.
 - Drop an arrow onto another arrow to merge both in a junction.
+- To link a task to one in another project, select it and press B or A, or use its page. The other task shows up beside it with a dotted border. Double-click that to go to its project.
 - Click an arrow to change, reverse or delete it.
 - Shift-drag selects several boxes. Delete removes what is selected.
 

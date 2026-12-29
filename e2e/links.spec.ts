@@ -88,7 +88,7 @@ test('moving or converting a linked task asks before removing links', async ({ p
   await property(page, 'Project').click()
   await page.keyboard.type('Inbox')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toContainText('Remove its then link?')
+  await expect(page.getByRole('dialog')).toContainText('Remove a then link?')
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(property(page, 'Project')).toHaveText(name)
   await property(page, 'Type').click()

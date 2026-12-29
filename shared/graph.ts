@@ -12,7 +12,10 @@ export const isClosed = (item: Pick<Item, 'status'>) =>
   item.status === 'done' || item.status === 'skipped' || item.status === 'cancelled'
 
 const nameOf = (item?: GraphItem) => item?.title || 'Untitled'
-const OVERVIEW = 'overview'
+
+/** A project counts twice when looking for loops: when its work may start, and when all of it is finished. */
+const startOf = (id: string) => `start ${id}`
+const endOf = (id: string) => `end ${id}`
 
 export class Graph {
   readonly items: ReadonlyMap<string, GraphItem>
@@ -22,6 +25,7 @@ export class Graph {
   private readonly in = new Map<string, Link[]>()
   private readonly beside = new Map<string, Link[]>()
   private readonly blockerCache = new Map<string, GraphItem[]>()
+  private tasks?: Map<string, string[]>
   private latest?: Map<string, GraphItem | null>
   private earliest?: Map<string, GraphItem | null>
 
@@ -32,9 +36,9 @@ export class Graph {
       if (link.deleted_at || !this.exists(link.from_id) || !this.exists(link.to_id)) continue
       if (link.kind === 'then') {
         // Two devices may disagree for a moment, for example when a task moves
-        // to another project. Links that make no sense are left out.
-        const scope = this.scopeOf(link.from_id)
-        if (scope === null || scope !== this.scopeOf(link.to_id)) continue
+        // to the Inbox. Links that make no sense are left out.
+        const level = this.levelOf(link.from_id)
+        if (level === null || level !== this.levelOf(link.to_id)) continue
         push(this.out, link.from_id, link)
         push(this.in, link.to_id, link)
       } else {
@@ -50,13 +54,13 @@ export class Graph {
     return !!node && !node.deleted_at
   }
 
-  /** The graph a then link can live on: the Overview or a project. Null means nowhere. */
-  scopeOf(id: string): string | null {
+  /** Then links join projects, or tasks of any projects. Null means none: notes, and tasks in the Inbox. */
+  levelOf(id: string): 'projects' | 'tasks' | null {
     const junction = this.junctions.get(id)
-    if (junction) return junction.project_id ?? OVERVIEW
+    if (junction) return junction.project_id ? 'tasks' : 'projects'
     const item = this.items.get(id)
-    if (!item || item.type === 'note') return null
-    return item.type === 'project' ? OVERVIEW : item.project_id
+    if (item?.type === 'project') return 'projects'
+    return item?.type === 'task' && item.project_id ? 'tasks' : null
   }
 
   linksInto = (id: string): readonly Link[] => this.in.get(id) ?? []
@@ -155,21 +159,55 @@ export class Graph {
 
   /** The items in the loop that a then link would close, or null. A link being changed does not count against itself. */
   loop(from: string, to: string, ignore?: string): GraphItem[] | null {
-    const cameFrom = new Map<string, string | null>([[to, null]])
-    const queue = [to]
+    const isProject = (id: string) => this.items.get(id)?.type === 'project'
+    const first = isProject(to) ? startOf(to) : to
+    const last = isProject(from) ? endOf(from) : from
+    const cameFrom = new Map<string, string | null>([[first, null]])
+    const queue = [first]
     for (let i = 0; i < queue.length; i++) {
-      if (queue[i] === from) {
+      if (queue[i] === last) {
         const path: string[] = []
-        for (let at: string | null = from; at !== null; at = cameFrom.get(at)!) path.unshift(at)
+        for (let at: string | null = last; at !== null; at = cameFrom.get(at)!) {
+          const id = at.slice(at.indexOf(' ') + 1)
+          if (path[0] !== id) path.unshift(id)
+        }
         return path.flatMap((id) => this.items.get(id) ?? [])
       }
-      for (const link of this.linksOutOf(queue[i])) {
-        if (cameFrom.has(link.to_id) || link.id === ignore) continue
-        cameFrom.set(link.to_id, queue[i])
-        queue.push(link.to_id)
+      for (const next of this.follows(queue[i], ignore)) {
+        if (cameFrom.has(next)) continue
+        cameFrom.set(next, queue[i])
+        queue.push(next)
       }
     }
     return null
+  }
+
+  /**
+   * What can only happen after this. Besides links, a project is finished after
+   * its tasks, and its tasks wait for the projects before it. So when A comes
+   * before B, a task in A cannot wait for one in B.
+   */
+  private follows(node: string, ignore?: string): string[] {
+    const [when, project] = node.split(' ')
+    const next = this.linksOutOf(project ?? node)
+      .filter((link) => link.id !== ignore)
+      .map((link) => (this.items.get(link.to_id)?.type === 'project' ? startOf(link.to_id) : link.to_id))
+    if (project && when === 'start') return [endOf(project), ...this.tasksIn(project)]
+    const item = this.items.get(node)
+    return item?.project_id ? [...next, endOf(item.project_id)] : next
+  }
+
+  private tasksIn(project: string): string[] {
+    if (!this.tasks) {
+      this.tasks = new Map()
+      for (const { id, type, project_id, deleted_at } of this.items.values()) {
+        if (type !== 'task' || !project_id || deleted_at) continue
+        const list = this.tasks.get(project_id)
+        if (list) list.push(id)
+        else this.tasks.set(project_id, [id])
+      }
+    }
+    return this.tasks.get(project) ?? []
   }
 
   /** Why a link is not allowed, or null when it is fine. */
@@ -186,15 +224,23 @@ export class Graph {
 
     const items = [this.items.get(from), this.items.get(to)]
     if (items.some((item) => item?.type === 'note')) return 'Notes are never done, so they can only have related links.'
-    const [a, b] = [this.scopeOf(from), this.scopeOf(to)]
-    if (a === null || b === null) return 'Move both tasks into the same project first.'
-    if (a !== b) return a === OVERVIEW || b === OVERVIEW ? 'Link a project to a project, or a task to a task.' : 'These tasks are in different projects. Link the projects instead.'
+    const [a, b] = [this.levelOf(from), this.levelOf(to)]
+    if (a === null || b === null) return 'Tasks in the Inbox cannot have then links. Move them into a project first.'
+    if (a !== b) return 'Link a project to a project, or a task to a task.'
     if (this.junctions.has(from) && this.linksOutOf(from).some((other) => other.id !== link.id)) return 'A junction leads to one item only.'
 
     const loop = this.loop(from, to, link.id)
     if (!loop) return null
     if (!loop.length) return 'This would make a loop.'
     return `This would make a loop: ${[...loop, loop[0]].map(nameOf).join(' → ')}.`
+  }
+
+  /** The then links of a task that would not work any more in another project, or in the Inbox. */
+  brokenByMove(id: string, project_id: string | null): Link[] {
+    const item = this.items.get(id)
+    if (!item) return []
+    const moved = new Graph(new Map(this.items).set(id, { ...item, project_id }), this.links, this.junctions)
+    return [...this.linksInto(id), ...this.linksOutOf(id)].filter((link) => moved.refuse(link))
   }
 
   /** Items that became ready between two moments, for the “Next up” message. */
