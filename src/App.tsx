@@ -9,7 +9,7 @@ import { ItemPage } from './views/ItemPage'
 import { Ask } from './views/Ask'
 import { AllItems, Inbox, isTyping, Next, Project, ProjectHeader } from './views/Lists'
 import { Palette } from './views/Palette'
-import { Sidebar } from './views/Sidebar'
+import { Link, Sidebar } from './views/Sidebar'
 
 function useShortcuts() {
   useEffect(() => {
@@ -63,12 +63,16 @@ const TITLES: Record<string, string> = { inbox: 'Inbox', next: 'Next', all: 'All
 /** Loaded when first opened, so notes start faster. */
 const GraphView = lazy(() => import('./graph/GraphView').then((module) => ({ default: module.GraphView })))
 
+const Timeline = lazy(() => import('./timeline/Timeline').then((module) => ({ default: module.Timeline })))
+
 function Main() {
   const route = useRoute()
   const id = 'id' in route ? route.id : ''
   const item = useStore((state) => (id ? state.items.get(id) : undefined))
   const isProjectList = route.view === 'project' && item?.type === 'project'
-  useEffect(() => { setActive(id || null) }, [route.view, id])
+  const tab = 'tab' in route ? route.tab : 'list'
+  // The timeline is only for looking, so shortcuts change nothing there.
+  useEffect(() => { setActive(tab === 'timeline' ? null : id || null) }, [route.view, id, tab])
   useEffect(() => {
     document.title = `${item ? titleOf(item) : TITLES[route.view]} · Dianote`
   }, [item, route.view])
@@ -77,11 +81,22 @@ function Main() {
   if (route.view === 'next') return <Next />
   if (route.view === 'all') return <AllItems />
   if (route.view === 'overview') {
-    return <><header className="top"><h1>Overview</h1></header><Suspense fallback={<div className="graph" />}><GraphView projectId={null} /></Suspense></>
+    return (
+      <>
+        <header className="top">
+          <h1>Overview</h1>
+          <div className="tabs">
+            <Link to="/overview" current={tab === 'graph'}>Graph</Link>
+            <Link to="/overview/timeline" current={tab === 'timeline'}>Timeline</Link>
+          </div>
+        </header>
+        <Suspense fallback={<div className="graph" />}>{tab === 'timeline' ? <Timeline projectId={null} /> : <GraphView projectId={null} />}</Suspense>
+      </>
+    )
   }
   if (!item || item.deleted_at) return <p className="empty">This item does not exist, or was deleted.</p>
-  if (isProjectList && 'graph' in route && route.graph) {
-    return <><ProjectHeader project={item} graph /><Suspense fallback={<div className="graph" />}><GraphView projectId={item.id} /></Suspense></>
+  if (isProjectList && tab !== 'list') {
+    return <><ProjectHeader project={item} tab={tab} /><Suspense fallback={<div className="graph" />}>{tab === 'timeline' ? <Timeline key={item.id} projectId={item.id} /> : <GraphView projectId={item.id} />}</Suspense></>
   }
   return isProjectList ? <Project project={item} /> : <ItemPage key={item.id} item={item} />
 }

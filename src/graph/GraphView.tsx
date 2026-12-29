@@ -11,6 +11,7 @@ import { formatDate } from '../../shared/dates'
 import { go } from '../router'
 import { change, getState, saveQuietly, toast, useGraph, useStore } from '../store'
 import { getUi, setActive } from '../ui'
+import { Link as PageLink } from '../views/Sidebar'
 import { addJunction, connect, createAt, JUNCTION_SIZE, mergeInto, moveOps, reverse, setKind } from './actions'
 import { type Arrow, type Box, placeNew, tidy } from './layout'
 
@@ -106,23 +107,25 @@ function DraftNode({ data }: NodeProps<Node<{ draft: Draft }, 'draft'>>) {
 // ----------------------------------------------------------------- arrows
 
 /** Arrows leave and arrive at whichever sides face each other. */
-const LinkEdge = memo(function LinkEdge({ id, source, target, markerEnd, selected, data }: EdgeProps) {
+const LinkEdge = memo(function LinkEdge({ id, source, target, markerStart, markerEnd, label, selected, data }: EdgeProps) {
   const a = useInternalNode(source)
   const b = useInternalNode(target)
   if (!a || !b) return null
   const box = (node: NonNullable<typeof a>) => ({ ...node.internals.positionAbsolute, w: node.measured.width ?? WIDTH, h: node.measured.height ?? HEIGHT })
   const [s, t] = [box(a), box(b)]
+  // Projects can be linked themselves and through their tasks. Then both arrows show, side by side.
+  const shift = data?.beside ? 34 : 0
   const [scx, scy, tcx, tcy] = [s.x + s.w / 2, s.y + s.h / 2, t.x + t.w / 2, t.y + t.h / 2]
   const down = t.y >= s.y + s.h
   const up = s.y >= t.y + t.h
   const right = tcx > scx
   const [sx, sy, sp, tx, ty, tp] = down
-    ? [scx, s.y + s.h, Position.Bottom, tcx, t.y, Position.Top]
+    ? [scx + shift, s.y + s.h, Position.Bottom, tcx + shift, t.y, Position.Top]
     : up
-      ? [scx, s.y, Position.Top, tcx, t.y + t.h, Position.Bottom]
-      : [right ? s.x + s.w : s.x, scy, right ? Position.Right : Position.Left, right ? t.x : t.x + t.w, tcy, right ? Position.Left : Position.Right]
-  const [path] = getSmoothStepPath({ sourceX: sx, sourceY: sy, sourcePosition: sp, targetX: tx, targetY: ty, targetPosition: tp, borderRadius: 8, offset: 14 })
-  return <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={22} className={`arrow arrow-${data?.kind} ${selected ? 'arrow-selected' : ''}`} />
+      ? [scx + shift, s.y, Position.Top, tcx + shift, t.y + t.h, Position.Bottom]
+      : [right ? s.x + s.w : s.x, scy + shift / 2, right ? Position.Right : Position.Left, right ? t.x : t.x + t.w, tcy + shift / 2, right ? Position.Left : Position.Right]
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX: sx, sourceY: sy, sourcePosition: sp, targetX: tx, targetY: ty, targetPosition: tp, borderRadius: 8, offset: 14 })
+  return <BaseEdge id={id} path={path} markerStart={markerStart} markerEnd={markerEnd} label={label} labelX={labelX + shift} labelY={labelY} interactionWidth={22} className={`arrow arrow-${data?.kind} ${selected ? 'arrow-selected' : ''}`} />
 })
 
 const nodeTypes = { item: ItemNode, junction: JunctionNode, draft: DraftNode }
@@ -154,6 +157,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
   const [hideNotes, toggleNotes] = useSwitch('hideNotes')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [menu, setMenu] = useState<{ link: Link; x: number; y: number } | null>(null)
+  const [through, setThrough] = useState<{ id: string; x: number; y: number } | null>(null)
   const [nodes, setNodes] = useState<Box$[]>([])
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const dragging = useRef(false)
@@ -191,7 +195,19 @@ function Canvas({ projectId }: { projectId: string | null }) {
     ...members.list.map((item) => ({ id: item.id, x: item.x, y: item.y, width: WIDTH, height: HEIGHT })),
     ...members.joints.map((joint) => ({ id: joint.id, x: joint.x, y: joint.y, width: JUNCTION_SIZE, height: JUNCTION_SIZE })),
   ], [members])
-  const arrows = useMemo((): Arrow[] => members.links.map((link) => ({ from: link.from_id, to: link.to_id, kind: link.kind })), [members])
+  // On the Overview, projects are also joined by links between what is in them.
+  const inner = useMemo(() => {
+    if (projectId) return []
+    const ids = new Set(members.list.map((item) => item.id))
+    const direct = new Set(members.links.flatMap((link) => [`${link.from_id} ${link.to_id}`, `${link.to_id} ${link.from_id}`]))
+    return graph.projectLinks().filter(({ from, to }) => ids.has(from) && ids.has(to))
+      .map((link) => ({ ...link, id: `inside ${link.from} ${link.to}`, beside: direct.has(`${link.from} ${link.to}`) }))
+  }, [members, graph, projectId])
+  const arrows = useMemo((): Arrow[] => [
+    ...members.links.map((link) => ({ from: link.from_id, to: link.to_id, kind: link.kind })),
+    // With links both ways neither project comes first, so they are only kept close.
+    ...inner.map(({ from, to, forward, back }): Arrow => (back.length && !forward.length ? { from: to, to: from, kind: 'then' } : { from, to, kind: forward.length && !back.length ? 'then' : 'related' })),
+  ], [members, inner])
 
   // Items made in a list have no place yet. Give them one, and leave the rest alone.
   const placed = useMemo(() => placeNew(boxes, arrows), [boxes, arrows])
@@ -249,9 +265,18 @@ function Canvas({ projectId }: { projectId: string | null }) {
       id, source: from, target: to, type: 'link', data: { kind: link.kind }, selected: id === selectedEdge,
       markerEnd: link.kind === 'then' ? { type: MarkerType.ArrowClosed, width: 18, height: 18, color: 'var(--arrow)' } : undefined,
     }))
+    for (const { id, from, to, forward, back, related, beside } of inner) {
+      if (!visible.has(from) || !visible.has(to)) continue
+      const tip = { type: MarkerType.ArrowClosed, width: 13, height: 13, color: 'var(--arrow)', orient: 'auto-start-reverse' }
+      const count = forward.length + back.length + related.length
+      list.push({
+        id, source: from, target: to, type: 'link', data: { kind: 'inside', beside }, label: `${count} ${count === 1 ? 'link' : 'links'}`, selected: through?.id === id,
+        markerStart: back.length ? tip : undefined, markerEnd: forward.length ? tip : undefined,
+      })
+    }
     if (draft?.from) list.push({ id: 'draft', source: draft.from, target: 'draft', type: 'link', data: { kind: draft.type === 'note' ? 'related' : 'then' }, selectable: false })
     return list
-  }, [members, shown, draft, selectedEdge])
+  }, [members, inner, through, shown, draft, selectedEdge])
 
   const selectOnly = useCallback((id: string | null) => {
     setNodes((all) => all.map((node) => (!!node.selected === (node.id === id) ? node : { ...node, selected: node.id === id })))
@@ -273,6 +298,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
       if (getUi().palette || getUi().question || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
       if (event.key === 'Escape') {
         setMenu(null)
+        setThrough(null)
         setSelectedEdge(null)
         selectOnly(null)
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -296,6 +322,11 @@ function Canvas({ projectId }: { projectId: string | null }) {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [nodes, selectedEdge, onlySelected, selectOnly, openItem, members])
+
+  const closeMenus = () => {
+    setMenu(null)
+    setThrough(null)
+  }
 
   const newType: NewType = projectId ? 'task' : 'project'
   const startDraft = useCallback((point: { x: number; y: number }, from: string | null) => {
@@ -339,6 +370,8 @@ function Canvas({ projectId }: { projectId: string | null }) {
   }
 
   const saved = viewports.get(scope)
+  const insideLink = through && inner.find(({ id }) => id === through.id)
+  const insideCount = insideLink ? insideLink.forward.length + insideLink.back.length + insideLink.related.length : 0
   const link = menu && getState().links.get(menu.link.id)
   const touchesJunction = link && (junctions.has(link.from_id) || junctions.has(link.to_id))
   const touchesNote = link && (items.get(link.from_id)?.type === 'note' || items.get(link.to_id)?.type === 'note')
@@ -366,18 +399,22 @@ function Canvas({ projectId }: { projectId: string | null }) {
           onlyRenderVisibleElements={nodes.length > 150} nodeDragThreshold={3}
           defaultViewport={saved} fitView={!saved} fitViewOptions={{ maxZoom: 1, padding: 0.15 }}
           onMoveEnd={(_, viewport) => viewports.set(scope, viewport)}
-          onNodeDragStart={() => { dragging.current = true; setMenu(null) }}
+          onNodeDragStart={() => { dragging.current = true; closeMenus() }}
           onNodeDragStop={(_, node, all) => saveMoves(all.length ? all : [node])}
           onSelectionDragStart={() => { dragging.current = true }}
           onSelectionDragStop={(_, all) => saveMoves(all)}
-          onNodeClick={() => { setMenu(null); setSelectedEdge(null) }}
+          onNodeClick={() => { closeMenus(); setSelectedEdge(null) }}
           onNodeDoubleClick={(_, node) => node.type === 'item' && openItem(node.data.item)}
-          onPaneClick={() => { setMenu(null); setSelectedEdge(null) }}
-          onMoveStart={() => setMenu(null)}
+          onPaneClick={() => { closeMenus(); setSelectedEdge(null) }}
+          onMoveStart={closeMenus}
           onEdgeClick={(event, edge) => {
             const area = canvas.current!.getBoundingClientRect()
+            setThrough(edge.data?.kind === 'inside' ? { id: edge.id, x: event.clientX - area.x, y: event.clientY - area.y } : null)
             const clicked = getState().links.get(linkOf(edge.id))
-            if (!clicked) return
+            if (!clicked) {
+              setMenu(null)
+              return setSelectedEdge(null)
+            }
             selectOnly(null)
             setSelectedEdge(edge.id)
             setMenu({ link: clicked, x: event.clientX - area.x, y: event.clientY - area.y })
@@ -397,6 +434,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
             }
             const point = flow.screenToFlowPosition({ x, y })
             const edge = idOf('.react-flow__edge')
+            if (edge?.startsWith('inside ')) return toast('This arrow stands for links inside the projects. Change them there.')
             if (edge) return mergeInto(from, linkOf(edge), point, projectId)
             if (under.some((el) => el.classList.contains('react-flow__pane'))) startDraft(point, from)
           }}
@@ -405,6 +443,18 @@ function Canvas({ projectId }: { projectId: string | null }) {
           <Controls showInteractive={false} position="bottom-right" />
         </ReactFlow>
         {!nodes.length && <p className="graph-empty">Double-click anywhere to add {projectId ? 'a task' : 'a project'}.</p>}
+        {insideLink && through && (
+          <div className="graph-menu inside-links" role="dialog" aria-label="Links between these projects" style={{ left: `min(${through.x}px, 100% - 350px)`, top: through.y }}>
+            {[...insideLink.forward, ...insideLink.back, ...insideLink.related.map((pair) => [...pair, true] as const)].slice(0, 12).map(([a, b, related]) => (
+              <div key={a.id + b.id + !!related}>
+                <PageLink to={`/item/${a.id}`} className="ellipsis">{titleOf(items.get(a.id))}</PageLink>
+                <span className="muted" title={related ? 'Related' : 'Then'}>{related ? '–' : '→'}</span>
+                <PageLink to={`/item/${b.id}`} className="ellipsis">{titleOf(items.get(b.id))}</PageLink>
+              </div>
+            ))}
+            {insideCount > 12 && <p className="muted small">and {insideCount - 12} more</p>}
+          </div>
+        )}
         {menu && link && !link.deleted_at && (
           <div className="graph-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
             {!touchesJunction && !touchesNote && <button role="menuitem" onClick={() => { setKind(link.id, link.kind === 'then' ? 'related' : 'then'); setMenu(null) }}>Change to {link.kind === 'then' ? 'related' : 'then'}</button>}

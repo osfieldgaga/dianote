@@ -4,7 +4,7 @@ import type { Item } from '../../shared/items'
 import { toggleArchive } from '../actions'
 import { Icon, ItemIcon, TypeIcon } from '../icons'
 import { type Group, groupItems, isClosed, isHidden, nextTasks, pathOf, progress, STATUS_LABEL, titleOf, toggleDone, urgency, waitingFor } from '../items'
-import { go } from '../router'
+import { go, type Tab } from '../router'
 import { create, useGraph, useStore } from '../store'
 import { getUi, openPalette, setActive, useUi } from '../ui'
 import { lastType, rememberType } from './Palette'
@@ -158,17 +158,18 @@ export function Next() {
   )
 }
 
-export function ProjectHeader({ project, graph }: { project: Item; graph?: boolean }) {
+export function ProjectHeader({ project, tab }: { project: Item; tab: Tab }) {
   const items = useStore((state) => state.items)
   const { done, total } = progress(project, items)
   const waiting = waitingFor(project)
   return (
     <header className="top">
-      {graph && <><Link to="/overview" className="crumb">Overview</Link><span className="muted">/</span></>}
+      {tab !== 'list' && <><Link to={tab === 'timeline' ? '/overview/timeline' : '/overview'} className="crumb">Overview</Link><span className="muted">/</span></>}
       <h1 className="ellipsis">{titleOf(project)}</h1>
       <div className="tabs">
-        <Link to={`/project/${project.id}`} current={!graph}>List</Link>
-        <Link to={`/project/${project.id}/graph`} current={graph}>Graph</Link>
+        <Link to={`/project/${project.id}`} current={tab === 'list'}>List</Link>
+        <Link to={`/project/${project.id}/graph`} current={tab === 'graph'}>Graph</Link>
+        <Link to={`/project/${project.id}/timeline`} current={tab === 'timeline'}>Timeline</Link>
       </div>
       {project.archived && <span className="tag">Archived</span>}
       <button className="chip" onClick={() => openPalette('status', project.id)}><ItemIconFor project={project} /> {STATUS_LABEL[project.status!]}</button>
@@ -187,7 +188,7 @@ export function Project({ project }: { project: Item }) {
   const list = useMemo(() => [...items.values()].filter((item) => item.project_id === project.id && !item.deleted_at && !item.archived), [items, project.id])
   return (
     <>
-      <ProjectHeader project={project} />
+      <ProjectHeader project={project} tab="list" />
       <div className="scroll">
         <QuickAdd projectId={project.id} />
         <ItemList groups={groupItems(list)} />

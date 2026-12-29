@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { exportAll } from '../actions'
 import { Icon, type IconName } from '../icons'
 import { isHidden, projects, titleOf } from '../items'
@@ -14,13 +14,28 @@ const SAVE_TEXT: Record<SaveState, string> = {
   error: 'Some changes could not be saved.',
 }
 
-export function Link({ to, className, children, current }: { to: string; className?: string; children: ReactNode; current?: boolean }) {
+interface LinkProps {
+  to: string
+  className?: string
+  children?: ReactNode
+  current?: boolean
+  style?: CSSProperties
+  title?: string
+  /** For a second link to the same place, which the keyboard and screen readers can skip. */
+  mouseOnly?: boolean
+}
+
+export function Link({ to, className, children, current, style, title, mouseOnly }: LinkProps) {
   const onClick = (event: MouseEvent) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey) return
     event.preventDefault()
     go(to)
   }
-  return <a href={to} className={className} onClick={onClick} aria-current={current ? 'page' : undefined}>{children}</a>
+  return (
+    <a href={to} className={className} style={style} title={title} onClick={onClick} aria-current={current ? 'page' : undefined} aria-hidden={mouseOnly || undefined} tabIndex={mouseOnly ? -1 : undefined}>
+      {children}
+    </a>
+  )
 }
 
 export function Sidebar() {

@@ -17,6 +17,15 @@ const nameOf = (item?: GraphItem) => item?.title || 'Untitled'
 const startOf = (id: string) => `start ${id}`
 const endOf = (id: string) => `end ${id}`
 
+/** Items in two projects that are linked. Forward goes from `from` to `to`, back the other way. */
+export interface ProjectLink {
+  from: string
+  to: string
+  forward: [GraphItem, GraphItem][]
+  back: [GraphItem, GraphItem][]
+  related: [GraphItem, GraphItem][]
+}
+
 export class Graph {
   readonly items: ReadonlyMap<string, GraphItem>
   readonly junctions: ReadonlyMap<string, Junction>
@@ -241,6 +250,30 @@ export class Graph {
     if (!item) return []
     const moved = new Graph(new Map(this.items).set(id, { ...item, project_id }), this.links, this.junctions)
     return [...this.linksInto(id), ...this.linksOutOf(id)].filter((link) => moved.refuse(link))
+  }
+
+  /**
+   * Links between the insides of two projects, one entry for each pair of
+   * projects, whichever way they go.
+   */
+  projectLinks(): ProjectLink[] {
+    const found = new Map<string, ProjectLink>()
+    const home = (item: GraphItem) => (item.type === 'project' ? item.id : item.project_id)
+    const add = (a: GraphItem, b: GraphItem, kind: 'then' | 'related') => {
+      const [from, to] = [home(a), home(b)]
+      if (!from || !to || from === to || (a.type === 'project' && b.type === 'project')) return
+      const reverse = found.get(`${to} ${from}`)
+      const entry = reverse ?? found.get(`${from} ${to}`) ?? { from, to, forward: [], back: [], related: [] }
+      if (!reverse) found.set(`${from} ${to}`, entry)
+      if (kind === 'related') entry.related.push([a, b])
+      else entry[reverse ? 'back' : 'forward'].push([a, b])
+    }
+    for (const id of this.in.keys()) {
+      const item = this.items.get(id)
+      if (item?.type === 'task') for (const before of this.neighbours(id, 'before')) add(before.item, item, 'then')
+    }
+    for (const link of this.links) if (link.kind === 'related') add(this.items.get(link.from_id)!, this.items.get(link.to_id)!, 'related')
+    return [...found.values()]
   }
 
   /** Items that became ready between two moments, for the “Next up” message. */

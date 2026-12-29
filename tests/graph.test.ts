@@ -173,4 +173,11 @@ describe('tasks of different projects', () => {
     expect(moved(make('q a b x y', 'p>q a>b', inQ), 'b', 'q')).toEqual([])
     expect(moved(make('q a b x y', 'p>q a>b', inQ), 'a', 'q')).toEqual(['a>b'])
   })
+  it('join their projects, whichever way the links go', () => {
+    const summary = (graph: Graph) => graph.projectLinks().map((l) => [l.from, l.to, l.forward.length, l.back.length, l.related.length])
+    expect(summary(make('q a b x y', 'a>b a>x b>x y>b a-y', inQ))).toEqual([['q', 'p', 1, 2, 1]])
+    expect(summary(make('q a b x J1', 'a>J1 b>J1 J1>x', inQ))).toEqual([['p', 'q', 2, 0, 0]])
+    // Links inside a project, between projects themselves, or in the Inbox do not count.
+    expect(summary(make('q a b x', 'p>q p-q a>b a-b p-a', { ...inQ, x: { project_id: null } }))).toEqual([])
+  })
 })

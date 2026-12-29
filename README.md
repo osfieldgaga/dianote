@@ -26,6 +26,7 @@ repository, so back it up or use **Export everything** in the sidebar.
 - `shared/` – rules used by both sides.
 - `shared/graph.ts` – what is ready, blocked or a loop. No interface code.
 - `src/graph/` – the canvas and its layout.
+- `src/timeline/` – the timeline, and how missing dates are estimated.
 - `migrations/` – the database.
 
 ## Shortcuts
@@ -48,8 +49,18 @@ repository, so back it up or use **Export everything** in the sidebar.
 - Pull an arrow from the edge of a box to another box to link them, or into empty space to create the next one.
 - Drop an arrow onto another arrow to merge both in a junction.
 - To link a task to one in another project, select it and press B or A, or use its page. The other task shows up beside it with a dotted border. Double-click that to go to its project.
+- On the Overview, a dotted arrow stands for links between what is inside two projects. Click it to see them.
 - Click an arrow to change, reverse or delete it.
 - Shift-drag selects several boxes. Delete removes what is selected.
+
+## On a timeline
+
+Each project has a Timeline, and so does the Overview, with one bar for each project. Work is listed in the order it is meant to be done. It is read-only.
+
+- Dates you set are used as they are. A finished task ends on the day you finished it.
+- Striped bars are estimates, which are never saved. A task starts when everything before it is finished, and not before today. It lasts until its due date, or one day without one.
+- Red shows work that is late: an overdue task, or a project whose tasks run past its due date.
+- A red arrow means that something is planned to start before what it waits for is finished.
 
 ## Before putting it online
 
