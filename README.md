@@ -1,8 +1,29 @@
 # Dianote
 
+[![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev)
+[![TypeScript 7](https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com)
+[![License: free to use](https://img.shields.io/badge/license-free_to_use-0f766e)](LICENSE)
+
 Notes and tasks, organized into projects. The full plan is in `docs/`.
 It is meant to be used with an AI agent, and can serve as its knowledge base.
 All four phases are in: notes and projects, links and Next, project graphs, and the Overview.
+
+## What it looks like
+
+The tasks in these pictures are made up.
+
+**A project as a graph.** Arrows show what has to be finished first. Gray boxes are still blocked.
+
+![A graph of eight linked tasks: three done, two in progress and three blocked](docs/images/graph.png)
+
+**The same project as a timeline.** Striped bars are estimates, and the diamond is a milestone.
+
+![A timeline of the same tasks, with a bar for each and a line marking today](docs/images/timeline.png)
+
+**The Overview.** All projects, and which ones wait for others.
+
+![Three projects with arrows to a fourth, which is blocked by them](docs/images/overview.png)
 
 ## Run it on your laptop
 
