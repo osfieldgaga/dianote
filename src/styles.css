@@ -190,6 +190,8 @@ kbd { font: 12px system-ui, sans-serif; color: var(--muted); }
 .box-title { display: flex; gap: 7px; font-size: 13px; font-weight: 500; line-height: 17px; }
 .box-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .box-info { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+/* Three details can be wider than the box, so they may use a second line. */
+.box-info:has(> :nth-child(3)) { flex-wrap: wrap; gap: 0 8px; line-height: 14px; }
 .box-info .icon { width: 12px; height: 12px; vertical-align: -2px; }
 .box-ready { color: var(--accent); font-weight: 500; }
 .box-doing { border-color: var(--amber); box-shadow: 0 0 0 1.5px var(--amber); }
@@ -320,3 +322,7 @@ main { position: relative; container-type: inline-size; }
 .picture-content { overflow: hidden; }
 .picture .timeline-inner { min-width: 0; }
 .picture :is(.box-title span, .timeline-name .ellipsis) { display: -webkit-box; font-size: 12px; line-height: 15px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Room for two lines of name and two of details. */
+.picture .box:has(.box-info > :nth-child(3)) { padding-block: 4px; }
+.picture .box:has(.box-info > :nth-child(3)) .box-title span { line-height: 14px; }
+.picture .box-info:has(> :nth-child(3)) { line-height: 13px; }

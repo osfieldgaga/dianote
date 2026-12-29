@@ -34,6 +34,32 @@ test('shows projects, what each waits on, and goes in and out', async ({ page })
   await expect(box(second.name)).toContainText('Ready')
 })
 
+test('keeps long details inside the box, also in exported pictures', async ({ page }) => {
+  const before = [await seedProject(page, []), await seedProject(page, []), await seedProject(page, [])]
+  const last = await seedProject(page, ['One', 'Two', 'Three'])
+  await seed(page, [
+    { id: last.project, set: { title: `${last.name} with a name that needs two lines`, due_date: `${new Date().getFullYear() + 1}-12-28` } },
+    ...before.map((made) => then(made.project, last.project)),
+  ])
+  await page.goto('/overview')
+  const box = page.locator('.react-flow__node', { hasText: last.name }).locator('.box')
+  await expect(box).toContainText('Blocked by 3')
+  await expect(box.locator('.box-info > span')).toHaveCount(3)
+  const outside = () => box.evaluate((el) => {
+    const edge = el.getBoundingClientRect()
+    return [...el.querySelectorAll('.box-title, .box-info > span')].filter((part) => {
+      const area = part.getBoundingClientRect()
+      return area.left < edge.left || area.right > edge.right || area.top < edge.top || area.bottom > edge.bottom
+    }).map((part) => part.textContent)
+  })
+  expect(await outside()).toEqual([])
+  await box.screenshot({ path: test.info().outputPath('box.png') })
+  // Exported pictures give the name a second line.
+  await page.locator('.react-flow').evaluate((el) => el.classList.add('picture'))
+  expect(await outside()).toEqual([])
+  await box.screenshot({ path: test.info().outputPath('box-picture.png') })
+})
+
 test('creates projects on the overview, and keeps junctions there', async ({ page }) => {
   const name = unique('New project')
   await page.getByRole('link', { name: 'Overview' }).click()
