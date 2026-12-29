@@ -38,6 +38,7 @@ repository, so back it up or use **Export everything** in the sidebar.
 | J / K, Enter | Move through a list, open |
 | S, D, Shift D | Status, due date, start date |
 | M, T, Delete | Move to a project, switch note/task, delete |
+| Shift M | Make a task a milestone, or an ordinary task again |
 | B, A, R | Add what comes before, what comes after, or a related item |
 | G then I / N / A / O | Go to Inbox / Next / All items / Overview |
 | Ctrl/Cmd \ | Hide or show the sidebar |
@@ -54,6 +55,8 @@ repository, so back it up or use **Export everything** in the sidebar.
 - To link a task to one in another project, select it and press B or A, or use its page. The other task shows up beside it with a dotted border. Double-click that to go to its project.
 - On the Overview, a dotted arrow stands for links between what is inside two projects. Click it to see them.
 - Click an arrow to change, reverse or delete it.
+- A milestone has a blue outline, and is filled blue once it is done.
+- **Export** saves the whole graph as a PNG or a PDF, leaving out what you have hidden. The timeline has the same button, and uses the zoom you chose.
 - Shift-drag selects several boxes. Delete removes what is selected.
 
 ## On a timeline
@@ -62,6 +65,7 @@ Each project has a Timeline, and so does the Overview, with one bar for each pro
 
 - Dates you set are used as they are. A finished task ends on the day you finished it.
 - Striped bars are estimates, which are never saved. A task starts when everything before it is finished, and not before today. It lasts until its due date, or one day without one.
+- A diamond shows when a milestone is due, or is estimated to be finished. It is filled once done. The Overview shows them on their project's row.
 - Red shows work that is late: an overdue task, or a project whose tasks run past its due date.
 - A red arrow means that something is planned to start before what it waits for is finished.
 

@@ -6,11 +6,12 @@ import { createContext, memo, type MouseEvent, use, useCallback, useEffect, useM
 import type { Item, Link } from '../../shared/items'
 import { deleteNodes, removeLinks } from '../actions'
 import { Icon, ItemIcon, TypeIcon } from '../icons'
-import { awayNote, isClosed, isHidden, progress, STATUS_LABEL, titleOf, urgency } from '../items'
+import { awayNote, isClosed, isHidden, isMilestone, progress, STATUS_LABEL, titleOf, urgency } from '../items'
 import { formatDate } from '../../shared/dates'
 import { go } from '../router'
 import { change, getState, saveQuietly, toast, useGraph, useStore } from '../store'
 import { getUi, setActive } from '../ui'
+import { ExportButton } from '../views/ExportButton'
 import { Link as PageLink } from '../views/Sidebar'
 import { addJunction, connect, createAt, JUNCTION_SIZE, mergeInto, moveOps, reverse, setKind } from './actions'
 import { type Arrow, type Box, placeNew, tidy } from './layout'
@@ -50,7 +51,7 @@ const ItemNode = memo(function ItemNode({ data, selected }: NodeProps<Node<ItemN
   const state = item.type === 'note' ? 'Note' : isClosed(item) || item.status === 'doing' ? STATUS_LABEL[item.status!] : blockedBy ? `Blocked by ${blockedBy}` : reason ? 'Project blocked' : 'Ready'
   const look = item.type === 'note' ? 'note' : item.status
   return (
-    <div className={`box box-${look} ${reason ? 'box-blocked' : ''} ${away ? 'box-away' : ''} ${selected ? 'box-selected' : ''}`} title={[away && `In ${away}`, reason].filter(Boolean).join('. ') || undefined}>
+    <div className={`box box-${look} ${reason ? 'box-blocked' : ''} ${away ? 'box-away' : ''} ${isMilestone(item) ? 'box-milestone' : ''} ${selected ? 'box-selected' : ''}`} title={[isMilestone(item) && 'Milestone', away && `In ${away}`, reason].filter(Boolean).join('. ') || undefined}>
       <div className="box-title"><ItemIcon item={item.type === 'project' ? { ...item, type: 'task' } : item} /><span>{titleOf(item)}</span></div>
       <div className="box-info">
         {away && <span className="box-project"><Icon name="project" /> {away}</span>}
@@ -161,6 +162,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
   const [nodes, setNodes] = useState<Box$[]>([])
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const dragging = useRef(false)
+  const [drawAll, setDrawAll] = useState(false)
 
   // Everything that belongs here, whether or not a switch hides it.
   const members = useMemo(() => {
@@ -230,7 +232,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
       const names = [...before, ...projects].map((i) => (i.title || 'Untitled') + awayNote(i, item)).join(', ')
       const clash = graph.dateConflict(item)
       return {
-        id: item.id, type: 'item' as const, position: position.get(item.id)!, width: WIDTH, height: HEIGHT, ariaLabel: titleOf(item) + (away.has(item.id) ? awayNote(item, { project_id: projectId }) : ''), draggable: !away.has(item.id),
+        id: item.id, type: 'item' as const, position: position.get(item.id)!, width: WIDTH, height: HEIGHT, ariaLabel: titleOf(item) + (isMilestone(item) ? ', milestone' : '') + (away.has(item.id) ? awayNote(item, { project_id: projectId }) : ''), draggable: !away.has(item.id),
         data: {
           item, away: away.has(item.id) ? titleOf(items.get(item.project_id!)) : '', blockedBy: before.length, reason: names && `${before.length ? 'Blocked by' : 'Project blocked by'} ${names}`,
           clash: clash ? `Date conflict with “${clash.title || 'Untitled'}”` : '',
@@ -369,6 +371,23 @@ function Canvas({ projectId }: { projectId: string | null }) {
     return flow.screenToFlowPosition({ x: area.x + area.width / 2, y: area.y + area.height / 2 })
   }
 
+  /** A copy of the whole graph, moved so that its top left corner is in view. */
+  const takePicture = async () => {
+    setDrawAll(true)
+    // Large graphs only draw what is in view, so give the rest a moment to appear.
+    await new Promise((resolve) => setTimeout(resolve, nodes.length > 150 ? 500 : 50))
+    try {
+      const content = canvas.current!.querySelector('.react-flow')!.cloneNode(true) as HTMLElement
+      content.querySelectorAll('.react-flow__background, .react-flow__panel, .react-flow__handle').forEach((el) => el.remove())
+      const area = flow.getNodesBounds(nodes)
+      const room = 30 // Arrows may pass around the outer boxes.
+      content.querySelector<HTMLElement>('.react-flow__viewport')!.style.transform = `translate(${room - area.x}px, ${room - area.y}px)`
+      return { title: projectId ? titleOf(items.get(projectId)) : 'Overview', kind: 'graph' as const, content, width: area.width + 2 * room, height: area.height + 2 * room }
+    } finally {
+      setDrawAll(false)
+    }
+  }
+
   const saved = viewports.get(scope)
   const insideLink = through && inner.find(({ id }) => id === through.id)
   const insideCount = insideLink ? insideLink.forward.length + insideLink.back.length + insideLink.related.length : 0
@@ -385,6 +404,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
         <button className="button" onClick={tidyUp} title="Arrange from top to bottom">Tidy</button>
         <button className="button" aria-pressed={hideClosed} onClick={toggleClosed}>Hide skipped and cancelled</button>
         {projectId && <button className="button" aria-pressed={hideNotes} onClick={toggleNotes}>Hide notes</button>}
+        {nodes.length > 0 && <ExportButton take={takePicture} />}
       </div>
       <div
         className="graph-canvas" ref={canvas}
@@ -396,7 +416,7 @@ function Canvas({ projectId }: { projectId: string | null }) {
           nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
           onNodesChange={(changes) => setNodes((all) => changes.applyTo(all))}
           connectionMode={ConnectionMode.Loose} connectionRadius={12} deleteKeyCode={null} zoomOnDoubleClick={false} minZoom={0.15} maxZoom={2}
-          onlyRenderVisibleElements={nodes.length > 150} nodeDragThreshold={3}
+          onlyRenderVisibleElements={nodes.length > 150 && !drawAll} nodeDragThreshold={3}
           defaultViewport={saved} fitView={!saved} fitViewOptions={{ maxZoom: 1, padding: 0.15 }}
           onMoveEnd={(_, viewport) => viewports.set(scope, viewport)}
           onNodeDragStart={() => { dragging.current = true; closeMenus() }}

@@ -12,15 +12,15 @@ export interface Env extends AuthEnv {
   FILES: R2Bucket
 }
 
-type ItemRow = Omit<Item, 'archived'> & { archived: number; body_client: string }
+type ItemRow = Omit<Item, 'archived' | 'milestone'> & { archived: number; milestone: number; body_client: string }
 
 const COLUMNS = [
-  'id', 'type', 'title', 'body', 'status', 'start_date', 'due_date', 'project_id', 'x', 'y', 'archived',
+  'id', 'type', 'title', 'body', 'status', 'start_date', 'due_date', 'project_id', 'x', 'y', 'archived', 'milestone',
   'created_at', 'updated_at', 'completed_at', 'deleted_at', 'rev', 'body_rev',
 ] as const
 const SELECT = `SELECT ${COLUMNS.join(', ')}, body_client FROM items`
 
-const toItem = ({ body_client: _, ...row }: ItemRow): Item => ({ ...row, archived: !!row.archived })
+const toItem = ({ body_client: _, ...row }: ItemRow): Item => ({ ...row, archived: !!row.archived, milestone: !!row.milestone })
 
 const LINK = 'id, from_id, to_id, kind, created_at, deleted_at, seq'
 const JUNCTION = 'id, project_id, x, y, created_at, deleted_at, seq'
@@ -169,7 +169,7 @@ async function saveChange(db: D1Database, change: Change): Promise<ChangeResult>
     next.rev = rev
     if (bodyChanged) next.body_rev = rev
 
-    const values = [...COLUMNS.map((column) => (column === 'archived' ? +next.archived : next[column])), bodyChanged ? client : row!.body_client]
+    const values = [...COLUMNS.map((column) => (column === 'archived' || column === 'milestone' ? +next[column] : next[column])), bodyChanged ? client : row!.body_client]
     const names = [...COLUMNS, 'body_client']
     const write = existing
       ? db

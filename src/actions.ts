@@ -1,6 +1,6 @@
 import type { Item } from '../shared/items'
 import { download, exportEverything } from './export'
-import { isClosed, pathOf, titleOf } from './items'
+import { isClosed, isMilestone, pathOf, titleOf } from './items'
 import { go, parseRoute } from './router'
 import { api, change, flush, getGraph, getItem, getState, toast, undo } from './store'
 import { ask, getUi, openPalette, togglePanel } from './ui'
@@ -102,6 +102,11 @@ export function toggleArchive(item: Item) {
   change([{ id: item.id, set: { archived: !item.archived } }], `${item.archived ? 'Restored' : 'Archived'} “${titleOf(item)}”`, true)
 }
 
+export function toggleMilestone(item: Item) {
+  if (item.type !== 'task') return toast('Only tasks can be milestones.')
+  change([{ id: item.id, set: { milestone: !item.milestone } }], item.milestone ? `“${titleOf(item)}” is no longer a milestone` : `Made “${titleOf(item)}” a milestone`, true)
+}
+
 export const switchType = (item: Item) =>
   void changeWithoutLinks(item, [...getGraph().linksInto(item.id), ...getGraph().linksOutOf(item.id)], { type: item.type === 'note' ? 'task' : 'note' }, `Turned “${titleOf(item)}” into a ${item.type === 'note' ? 'task' : 'note'}`,
     'Notes are never done, so they cannot have then links.', true)
@@ -123,6 +128,7 @@ export function commandsFor(item: Item | null | undefined): Command[] {
       )
     }
     list.push({ label: 'Add a related item…', keys: 'R', run: () => openPalette('related', item.id) })
+    if (item.type === 'task') list.push({ label: isMilestone(item) ? 'Not a milestone any more' : 'Make it a milestone', keys: 'Shift M', run: () => toggleMilestone(item) })
     if (item.type !== 'project') {
       list.push({ label: 'Move to project…', keys: 'M', run: () => openPalette('project', item.id) })
       list.push({ label: item.type === 'note' ? 'Turn into a task' : 'Turn into a note', keys: 'T', run: () => switchType(item) })

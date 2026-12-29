@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { deleteItem, switchType } from './actions'
+import { deleteItem, switchType, toggleMilestone } from './actions'
 import { pathOf, titleOf } from './items'
 import { go, useRoute } from './router'
 import { dismissToast, getItem, undo, useStore } from './store'
@@ -50,6 +50,7 @@ function useShortcuts() {
       if (!item || item.deleted_at) return
       if (key === 's' && item.type !== 'note') run(() => openPalette('status', item.id))
       else if (key === 'd' && item.type !== 'note') run(() => openPalette(event.shiftKey ? 'start' : 'due', item.id))
+      else if (key === 'm' && event.shiftKey) run(() => toggleMilestone(item))
       else if (key === 'm' && item.type !== 'project') run(() => openPalette('project', item.id))
       else if (key === 't' && item.type !== 'project') run(() => switchType(item))
       else if (key === 'b' && item.type !== 'note') run(() => openPalette('before', item.id))

@@ -14,6 +14,8 @@ export const TYPE_LABEL = { note: 'Note', task: 'Task', project: 'Project' } as 
 export const titleOf = (item?: Item | null) => item?.title || 'Untitled'
 export const pathOf = (item: Item) => `/${item.type === 'project' ? 'project' : 'item'}/${item.id}`
 
+export const isMilestone = (item: Item) => item.type === 'task' && item.milestone
+
 export function urgency(item: Item): 'Overdue' | 'Due today' | null {
   if (!item.due_date || isClosed(item)) return null
   const now = today()

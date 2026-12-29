@@ -74,6 +74,18 @@ describe('items', () => {
     expect((await change(id, { type: 'note' })).item).toMatchObject({ title: 't', body: 'b', status: null })
   })
 
+  it('marks tasks as milestones, and never projects', async () => {
+    const [id, project] = [newId(), newId()]
+    expect((await change(id, { type: 'task', title: 'Launch' })).item.milestone).toBe(false)
+    const { seq } = await sync()
+    await change(id, { milestone: true })
+    expect((await sync(seq)).items).toMatchObject([{ id, milestone: true }])
+    await change(id, { type: 'note' })
+    expect((await change(id, { type: 'task' })).item.milestone).toBe(true)
+    expect((await change(id, { milestone: 1 } as any)).error).toMatch(/Invalid milestone/)
+    expect((await change(project, { type: 'project', milestone: true })).item.milestone).toBe(false)
+  })
+
   it('refuses what the spec refuses', async () => {
     const id = newId()
     await change(id, { type: 'task', start_date: '2027-01-10' })

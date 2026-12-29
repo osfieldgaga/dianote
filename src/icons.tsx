@@ -31,6 +31,7 @@ const paths = {
   search: <><circle cx="7" cy="7" r="4.500" /><path d="m10.500 10.500 3 3" /></>,
   plus: <path d="M8 3v10M3 8h10" />,
   calendar: <><rect x="2.500" y="3.500" width="11" height="10" rx="2" /><path d="M2.500 6.500h11M5.500 2v2.500M10.500 2v2.500" /></>,
+  milestone: <path d="M8 2 14 8l-6 6-6-6z" />,
   clip: <path d="m13 7.500-5 5a3 3 0 0 1-4.300-4.300l5.300-5.200a2 2 0 0 1 2.900 2.900L6.700 11a1 1 0 0 1-1.400-1.400l4.400-4.400" />,
   copy: <><rect x="5.500" y="5.500" width="8" height="8" rx="1.500" /><path d="M10.500 5.500v-3h-8v8h3" /></>,
   archive: <><rect x="2.500" y="3" width="11" height="3" rx=".5" /><path d="M3.500 6v7h9V6M6.500 8.500h3" /></>,

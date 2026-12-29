@@ -2,8 +2,9 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, today } from '../../shared/dates'
 import type { Item } from '../../shared/items'
 import { Icon, ItemIcon } from '../icons'
-import { awayNote, isClosed, isHidden, progress, STATUS_LABEL, titleOf, waitingFor } from '../items'
+import { awayNote, isClosed, isHidden, isMilestone, progress, STATUS_LABEL, titleOf, waitingFor } from '../items'
 import { useGraph, useStore } from '../store'
+import { ExportButton } from '../views/ExportButton'
 import { Link } from '../views/Sidebar'
 import { dateOf, dayOf, inOrder, Schedule, type Span } from './schedule'
 
@@ -20,10 +21,11 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`
 
 function describe(item: Item, span: Span) {
   const length = span.end - span.start + 1
+  const kind = isMilestone(item) ? 'Milestone. ' : ''
   const from = formatDate(dateOf(span.start)) + (span.guessStart ? ' (estimated)' : '')
   const to = formatDate(dateOf(span.end)) + (span.guessEnd ? ' (estimated)' : '')
   const late = span.late === null ? '' : item.type === 'project' ? `, but its tasks run to ${formatDate(dateOf(span.late))}` : `, ${days(span.late - span.end)} overdue`
-  return `${STATUS_LABEL[item.status!]}, ${from} to ${to}, ${days(length)}${late}`
+  return `${kind}${STATUS_LABEL[item.status!]}, ${from} to ${to}, ${days(length)}${late}`
 }
 
 /** One project, or all of them, as bars over time. It only shows things: nothing here can be changed. */
@@ -49,7 +51,14 @@ export function Timeline({ projectId }: { projectId: string | null }) {
         }
       }
     }
-    const rows = inOrder([...list.values()], graph, schedule).map((item) => ({ item, span: schedule.span(item.id)! }))
+    const rows = inOrder([...list.values()], graph, schedule).map((item) => ({ item, span: schedule.span(item.id)!, milestones: [] as { item: Item; span: Span }[] }))
+    // A project's row shows the milestones inside it.
+    const rowOf = new Map(rows.map((row) => [row.item.id, row]))
+    for (const item of items.values()) {
+      if (!isMilestone(item) || item.deleted_at || item.archived) continue
+      const span = schedule.span(item.id)
+      if (span) rowOf.get(projectId ? item.id : (item.project_id ?? ''))?.milestones.push({ item, span })
+    }
     const links = rows.flatMap(({ item }) => graph.neighbours(item.id, 'before').filter((n) => list.has(n.item.id)).map((n) => ({ from: n.item.id, to: item.id, soft: false })))
     if (!projectId) {
       for (const { from, to, forward, back } of graph.projectLinks()) {
@@ -101,6 +110,17 @@ export function Timeline({ projectId }: { projectId: string | null }) {
   const width = (from: number, to: number) => Math.max(x(to) + size - x(from), 6)
   const height = rows.length * ROW
 
+  const takePicture = () => {
+    const content = scroller.current!.querySelector('.timeline-inner')!.cloneNode(true) as HTMLElement
+    content.querySelector('.timeline-corner')!.textContent = ''
+    // Without the empty weeks after the last bar.
+    const wide = Math.min(total, Math.max(last - first + 8, 600 / size)) * size
+    return {
+      title: projectId ? titleOf(items.get(projectId)) : 'Overview', kind: 'timeline' as const, content, width: NAMES + wide, height: HEAD + height,
+      legend: [...scroller.current!.parentElement!.querySelectorAll('.legend')],
+    }
+  }
+
   return (
     <div className="timeline">
       <div className="graph-tools">
@@ -110,10 +130,12 @@ export function Timeline({ projectId }: { projectId: string | null }) {
           ))}
         </div>
         <button className="button" onClick={goToToday}>Today</button>
+        <ExportButton take={takePicture} />
         <span className="grow" />
         <span className="legend"><i className="bar bar-todo" /> Your dates</span>
         <span className="legend"><i className="bar bar-todo guess" /> Estimated</span>
         <span className="legend"><i className="bar-late" /> Late</span>
+        {rows.some((row) => row.milestones.length) && <span className="legend"><b className="diamond" /> Milestone</span>}
       </div>
       <div className="timeline-scroll" ref={scroller} tabIndex={0} role="region" aria-label="Timeline">
         <div className="timeline-inner" style={{ width: NAMES + total * size, height: HEAD + height }}>
@@ -152,7 +174,7 @@ export function Timeline({ projectId }: { projectId: string | null }) {
             })}
           </svg>
           <ol>
-            {rows.map(({ item, span }) => {
+            {rows.map(({ item, span, milestones }) => {
               const away = !!projectId && item.project_id !== projectId
               const waiting = waitingFor(item)
               const text = [describe(item, span), waiting].filter(Boolean).join('. ')
@@ -168,9 +190,16 @@ export function Timeline({ projectId }: { projectId: string | null }) {
                     <span className="muted small">{all > 0 ? `${done}/${all} · ` : ''}{span.guessStart || span.guessEnd ? '~' : ''}{length} d</span>
                   </Link>
                   {span.late !== null && <i className="bar-late" style={{ left: NAMES + x(span.start), width: width(span.start, span.late) }} />}
-                  <Link to={to} mouseOnly className={`bar bar-${look} ${span.guessStart || span.guessEnd ? 'guess' : ''} ${away ? 'bar-away' : ''}`} style={{ left: NAMES + x(span.start), width: width(span.start, span.end) }} title={`${titleOf(item)}: ${text}`}>
+                  <Link to={to} mouseOnly className={`bar bar-${look} ${span.guessStart || span.guessEnd ? 'guess' : ''} ${away ? 'bar-away' : ''} ${isMilestone(item) ? 'bar-milestone' : ''}`} style={{ left: NAMES + x(span.start), width: width(span.start, span.end) }} title={`${titleOf(item)}: ${text}`}>
                     {all > 0 && <i className="bar-progress" style={{ width: `${(100 * done) / all}%` }} />}
                   </Link>
+                  {milestones.map(({ item: milestone, span: when }) => (
+                    <Link
+                      key={milestone.id} to={`/item/${milestone.id}`} mouseOnly style={{ left: NAMES + x(when.end) + size }}
+                      className={`diamond ${milestone.status === 'done' ? 'diamond-done' : when.guessEnd ? 'diamond-guess' : ''}`}
+                      title={`Milestone: ${titleOf(milestone)}, ${milestone.status === 'done' ? 'done' : when.guessEnd ? 'estimated for' : 'due'} ${formatDate(dateOf(when.end))}`}
+                    />
+                  ))}
                 </li>
               )
             })}

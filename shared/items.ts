@@ -17,6 +17,8 @@ export interface Item {
   x: number | null
   y: number | null
   archived: boolean
+  /** Only means something for tasks. A task turned into a note keeps it, in case it is turned back. */
+  milestone: boolean
   created_at: string
   updated_at: string
   completed_at: string | null
@@ -71,6 +73,7 @@ export interface ItemPatch {
   x?: number | null
   y?: number | null
   archived?: boolean
+  milestone?: boolean
   deleted?: boolean
 }
 
@@ -138,6 +141,7 @@ const checks: Record<keyof ItemPatch, (value: unknown) => boolean> = {
   x: nullableNumber,
   y: nullableNumber,
   archived: (v) => typeof v === 'boolean',
+  milestone: (v) => typeof v === 'boolean',
   deleted: (v) => typeof v === 'boolean',
 }
 
@@ -157,7 +161,7 @@ export function applyPatch(existing: Item | null, id: string, patch: ItemPatch, 
   const next: Item = {
     ...(existing ?? {
       id, type: 'note', title: '', body: '', status: null, start_date: null, due_date: null, project_id: null,
-      x: null, y: null, archived: false, created_at: now, updated_at: now, completed_at: null, deleted_at: null,
+      x: null, y: null, archived: false, milestone: false, created_at: now, updated_at: now, completed_at: null, deleted_at: null,
       rev: 0, body_rev: 0,
     }),
     ...fields,
@@ -172,7 +176,10 @@ export function applyPatch(existing: Item | null, id: string, patch: ItemPatch, 
   }
   if (next.type === 'note') next.status = null
   else next.status ??= 'todo'
-  if (next.type === 'project') next.project_id = null
+  if (next.type === 'project') {
+    next.project_id = null
+    next.milestone = false
+  }
   if (next.project_id === id) refuse('An item cannot be inside itself.')
   if (next.start_date && next.due_date && next.due_date < next.start_date) {
     refuse('The due date cannot be before the start date.')

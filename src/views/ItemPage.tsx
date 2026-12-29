@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatDate } from '../../shared/dates'
 import type { Item } from '../../shared/items'
-import { deleteItem, toggleArchive } from '../actions'
+import { deleteItem, toggleArchive, toggleMilestone } from '../actions'
 import { Editor, type EditorHandle } from '../editor/Editor'
 import { Icon, StatusIcon, TypeIcon } from '../icons'
-import { isClosed, STATUS_LABEL, titleOf, TYPE_LABEL, urgency, waitingFor } from '../items'
+import { isClosed, isMilestone, STATUS_LABEL, titleOf, TYPE_LABEL, urgency, waitingFor } from '../items'
 import { change, getItem, removeConflict, saveText, toast, useGraph, useStore } from '../store'
 import { openPalette, useUi } from '../ui'
 import { Connections } from './Connections'
@@ -84,6 +84,7 @@ export function ItemPage({ item }: { item: Item }) {
           <Property label="Type" onClick={item.type === 'project' ? undefined : () => openPalette('type', item.id)}><TypeIcon type={item.type} /> {TYPE_LABEL[item.type]}</Property>
           {item.status && <Property label="Status" onClick={() => openPalette('status', item.id)}><StatusIcon status={item.status} /> {STATUS_LABEL[item.status]}</Property>}
           {item.type !== 'project' && <Property label="Project" onClick={() => openPalette('project', item.id)}><Icon name={project ? 'project' : 'inbox'} /> <span className="ellipsis">{project ? titleOf(project) : 'Inbox'}</span></Property>}
+          {item.type === 'task' && <Property label="Milestone" onClick={() => toggleMilestone(item)}><span className={isMilestone(item) ? 'is-milestone' : 'muted'}><Icon name="milestone" /></span> {isMilestone(item) ? 'Yes' : <span className="muted">No</span>}</Property>}
           {(item.type !== 'note' || item.start_date) && <Property label="Start" onClick={() => openPalette('start', item.id)}><Icon name="calendar" /> {item.start_date ? formatDate(item.start_date) : <span className="muted">Add</span>}</Property>}
           {(item.type !== 'note' || item.due_date) && (
             <Property label="Due" onClick={() => openPalette('due', item.id)}>

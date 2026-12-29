@@ -34,6 +34,7 @@ const GROUPS: { title: string; keys: [string, string][] }[] = [
       ['A', 'Add what comes after'],
       ['R', 'Add a related item'],
       ['M', 'Move to a project'],
+      ['Shift M', 'Make a task a milestone, or not'],
       ['T', 'Switch between note and task'],
       ['Delete', 'Delete'],
     ],

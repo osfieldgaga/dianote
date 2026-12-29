@@ -5,7 +5,7 @@ import { dateOf, inOrder, Schedule } from '../src/timeline/schedule'
 
 const NOW = '2027-03-10'
 const item = (id: string, set: Partial<Item> = {}): Item => ({
-  id, type: 'task', title: id, body: '', status: 'todo', start_date: null, due_date: null, project_id: 'p', x: null, y: null, archived: false,
+  id, type: 'task', title: id, body: '', status: 'todo', start_date: null, due_date: null, project_id: 'p', x: null, y: null, archived: false, milestone: false,
   created_at: `2027-01-01T00:00:${id.charCodeAt(0) % 60}`, updated_at: '', completed_at: null, deleted_at: null, rev: 1, body_rev: 1, seq: 1, ...set,
 } as Item)
 const project = (id: string, set: Partial<Item> = {}) => item(id, { type: 'project', project_id: null, ...set })
