@@ -35,6 +35,11 @@ It asks which project the file belongs in, checks for mistakes and likely duplic
 saving, and can undo an import. Spreadsheets need Python with `openpyxl`, and Office files
 other than `.xlsx` need LibreOffice. The skill is in `.claude/skills/import-tasks/`.
 
+**Export a Gantt chart.** Type `/export-gantt`, or ask for one. It saves a project, or all of them,
+as an Excel Gantt chart, and as a PDF if you want. The bars follow the dates in the sheet, so it can
+be edited in Excel. It needs the same Python package, and LibreOffice for the PDF. The skill is in
+`.claude/skills/export-gantt/`.
+
 ## Check it
 
     npm run typecheck
