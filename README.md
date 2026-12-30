@@ -67,6 +67,30 @@ pull and a push. If both sides changed the same thing, it asks which to keep. Th
 Dianote tracker columns, and `/link-artifact` can make one. It needs the Claude Docs connector and the same
 Python package. The links are kept in `local-data/links/`.
 
+```mermaid
+flowchart TB
+    link["/link-artifact<br>ties one Sheet to one project, once"]
+    sheet["Claude Sheet"]
+    last["What both said<br>at the last sync"]
+    project["Dianote project"]
+    compare{"/sync-artifact<br>what changed?"}
+    copy["Goes to the other side"]
+    ask["You decide"]
+    write["Updates the Sheet,<br>then Dianote"]
+    check["Compares again:<br>in sync"]
+
+    link --> sheet & project
+    sheet --> compare
+    last --> compare
+    project --> compare
+    compare -->|"on one side only"| copy
+    compare -->|"the same field on both,<br>or a task gone from one"| ask
+    copy --> write
+    ask --> write
+    write --> check
+    check -.->|"remembered for next time"| last
+```
+
 ## Check it
 
     npm run typecheck
