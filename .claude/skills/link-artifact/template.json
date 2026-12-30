@@ -1,0 +1,21 @@
+{"kind":"applyEdits","base":1,"edits":[
+{"kind": "renameSheet", "sheet": "Sheet1", "name": "Tasks"},
+{"kind": "writeCells", "sheet": "Tasks", "topLeft": "A1", "rows": [["ID", "Task", "Status", "Due", "After", "Start", "Milestone", "Notes"]]},
+{"kind": "formatCells", "sheet": "Tasks", "ranges": ["A1:H1"], "format": {"fillColor": {"kind": "rgb", "hex": "#f3f3f3"}}},
+{"kind": "setCellTable", "sheet": "Tasks", "cellTable": {"columns": "A:H", "headerRows": "1", "footerRows": null}},
+{"kind": "makeDropdown", "sheet": "Tasks", "range": "C2:C11", "options": [{"label": "To do", "color": {"kind": "standard", "hue": "gray", "shade": 200}}, {"label": "Doing", "color": {"kind": "standard", "hue": "blue", "shade": 200}}, {"label": "Done", "color": {"kind": "standard", "hue": "green", "shade": 200}}, {"label": "Skipped", "color": {"kind": "standard", "hue": "yellow", "shade": 200}}, {"label": "Cancelled", "color": {"kind": "standard", "hue": "red", "shade": 200}}]},
+{"kind": "makeDropdown", "sheet": "Tasks", "range": "G2:G11", "options": [{"label": "Yes", "color": {"kind": "standard", "hue": "purple", "shade": 200}}]},
+{"kind": "formatCells", "sheet": "Tasks", "ranges": ["D2:D200", "F2:F200"], "format": {"numberFormat": {"pattern": "yyyy-mm-dd"}}},
+{"kind": "formatCells", "sheet": "Tasks", "ranges": ["B2:B200", "H2:H200"], "format": {"alignment": {"wrap": "wrap"}}},
+{"kind": "setColumnWidths", "sheet": "Tasks", "columns": "A", "widthInPixels": 56},
+{"kind": "setColumnWidths", "sheet": "Tasks", "columns": "B", "widthInPixels": 240},
+{"kind": "setColumnWidths", "sheet": "Tasks", "columns": "H", "widthInPixels": 320},
+{"kind": "setSheetSettings", "sheet": "Tasks", "settings": {"lastFrozenRow": 1}},
+{"kind": "addSheet", "name": "How it works"},
+{"kind": "writeCells", "sheet": "How it works", "topLeft": "A1", "rows": [["Column", "What goes in it"], ["ID", "Leave blank for a new task: the sync fills it in. Never change or reuse one, and clear it when you copy a row."], ["Task", "The title. A row without one is not synced."], ["Status", "To do, Doing, Done, Skipped or Cancelled. Blank means To do."], ["Due, Start", "Dates. Start cannot be later than Due."], ["After", "IDs of the tasks that must be finished first, such as T1, T2. They become the arrows on the graph."], ["Milestone", "Yes, or blank."], ["Notes", "The text of the task, in Markdown."], ["Your own columns", "Add them to the right of Notes. The sync leaves them alone."], ["Row order", "Sort the rows as you like. The sync goes by ID."], ["To sync", "In Claude Code, in the Dianote folder: /link-artifact once with this Sheet's link, then /sync-artifact whenever you want."]]},
+{"kind": "formatCells", "sheet": "How it works", "ranges": ["A1:B1"], "format": {"fillColor": {"kind": "rgb", "hex": "#f3f3f3"}}},
+{"kind": "setCellTable", "sheet": "How it works", "cellTable": {"columns": "A:B", "headerRows": "1", "footerRows": null}},
+{"kind": "formatCells", "sheet": "How it works", "ranges": ["B2:B11"], "format": {"alignment": {"wrap": "wrap"}}},
+{"kind": "setColumnWidths", "sheet": "How it works", "columns": "A", "widthInPixels": 140},
+{"kind": "setColumnWidths", "sheet": "How it works", "columns": "B", "widthInPixels": 400}
+]}

@@ -61,6 +61,12 @@ as an Excel Gantt chart, and as a PDF if you want. The bars follow the dates in 
 be edited in Excel. It needs the same Python package, and LibreOffice for the PDF. The skill is in
 `.claude/skills/export-gantt/`.
 
+**Sync with a tracker made in Claude.** Type `/link-artifact` with the link of a Claude Sheet to tie it to
+a project, once. After that, `/sync-artifact` brings changes across both ways whenever you ask, like a
+pull and a push. If both sides changed the same thing, it asks which to keep. The Sheet has to use the
+Dianote tracker columns, and `/link-artifact` can make one. It needs the Claude Docs connector and the same
+Python package. The links are kept in `local-data/links/`.
+
 ## Check it
 
     npm run typecheck
